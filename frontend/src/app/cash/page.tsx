@@ -1198,7 +1198,7 @@ return (
                     <div
                       key={parcel.id}
                       data-cy={`cash-parcel-card-${parcel.id}`}
-                      className={`p-4 rounded-2xl border transition shadow-xs flex flex-col justify-between gap-3 ${isClosed
+                      className={`p-2.5 rounded-xl border transition shadow-xs flex flex-col justify-between gap-2 ${isClosed
                         ? "bg-slate-50/80 border-slate-200/90 opacity-75"
                         : isSelected
                           ? "bg-emerald-50/40 border-emerald-300 ring-2 ring-emerald-500/10"
@@ -1206,7 +1206,7 @@ return (
                         }`}
                     >
                       {/* Top: Selection, BDR, Date, Status Badges */}
-                      <div className="space-y-2 border-b border-slate-100 pb-2.5">
+                      <div className="space-y-1 border-b border-slate-100 pb-1.5">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2 flex-wrap">
                             {isSelectable ? (
@@ -1259,41 +1259,41 @@ return (
                       </div>
 
                       {/* Middle: Client, Sender, Payment */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">
                         <div className="space-y-0.5">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                          <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">
                             Destinataire & Expéditeur
                           </span>
-                          <div className="font-bold text-slate-900">
+                          <div className="font-bold text-slate-900 text-[11px]">
                             {parcel.recipient_name}
                           </div>
-                          <div className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
+                          <div className="text-[10px] text-slate-500 font-mono flex items-center gap-1">
                             <Phone className="w-3 h-3 text-slate-400 shrink-0" />
                             {parcel.recipient_phone_formatted || parcel.recipient_phone}
                           </div>
                           {parcel.sender_name && (
-                            <div className="text-[11px] text-blue-700 font-medium truncate" title={parcel.sender_name}>
+                            <div className="text-[10px] text-blue-700 font-medium truncate" title={parcel.sender_name}>
                               Exp: <strong>{parcel.sender_name}</strong>
                             </div>
                           )}
                         </div>
 
-                        <div className="space-y-0.5 sm:border-l sm:border-slate-100 sm:pl-3">
-                          <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                        <div className="space-y-0.5 sm:border-l sm:border-slate-100 sm:pl-2">
+                          <span className="text-[9px] uppercase font-bold text-slate-400 block tracking-wider">
                             Règlement & Détail
                           </span>
                           <div>{getPaymentBadge(parcel.payment_method)}</div>
-                          <div className="text-[11px] text-slate-500 mt-1">
+                          <div className="text-[10px] text-slate-500">
                             Marchandise : <span className="font-mono font-medium">{formatMGA(parcel.merchandise_amount)}</span>
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[10px] text-slate-500">
                             Frais de port : <span className="font-mono font-medium">{formatMGA(parcel.delivery_fee)}</span>
                           </div>
                         </div>
                       </div>
 
                       {/* Bottom: Financial Total & Action */}
-                      <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-slate-100 bg-slate-50/60 -mx-4 -mb-4 p-3 rounded-b-2xl">
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 bg-slate-50/60 -mx-2.5 -mb-2.5 px-2.5 py-1.5 rounded-b-xl">
                         <div>
                           <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
                             Total COD à Encaisser
