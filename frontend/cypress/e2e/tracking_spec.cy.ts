@@ -25,6 +25,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       status_label: "Assigné en Tournée",
       tour_id: 1,
       courier_id: 1,
+      receptionniste_id: 11,
       active: true,
     },
     {
@@ -52,6 +53,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       status_label: "En Cours de Livraison",
       tour_id: 1,
       courier_id: 1,
+      receptionniste_id: 12,
       active: true,
     },
     {
@@ -79,6 +81,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       status_label: "En Cours de Livraison",
       tour_id: 1,
       courier_id: 1,
+      receptionniste_id: 11,
       active: true,
     },
     {
@@ -106,6 +109,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       status_label: "Assigné en Tournée",
       tour_id: 2,
       courier_id: 4,
+      receptionniste_id: 12,
       active: true,
     },
   ];
@@ -176,6 +180,28 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       statusCode: 200,
       body: mockCouriers,
     }).as("getCouriers");
+
+    cy.intercept("GET", "**/api/v1/auth/users*", {
+      statusCode: 200,
+      body: [
+        {
+          id: 11,
+          username: "aina",
+          email: "aina@example.test",
+          role: "RECEPTIONNISTE",
+          nom_complet: "Aina Razafy",
+          actif: true,
+        },
+        {
+          id: 12,
+          username: "faly",
+          email: "faly@example.test",
+          role: "RECEPTIONNISTE",
+          nom_complet: "Faly Rabe",
+          actif: true,
+        },
+      ],
+    }).as("getReceptionists");
 
     cy.intercept("POST", "**/api/v1/tours/1/start", {
       statusCode: 200,
@@ -338,6 +364,24 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer le Cockpit avec ses 4 métriques et ses tournées en direct
     cy.wait(3000);
+  });
+
+  it("affiche les filtres des agents avec le nombre de leurs colis et filtre leurs colis", () => {
+    cy.visit("/tracking");
+    cy.wait(["@getParcels", "@getTours", "@getCouriers", "@getReceptionists"]);
+
+    cy.get('[data-cy="filter-agent-all"]').should("contain", "4");
+    cy.get('[data-cy="filter-agent-11"]').should("contain", "Aina Razafy").and("contain", "2");
+    cy.get('[data-cy="filter-agent-12"]').should("contain", "Faly Rabe").and("contain", "2");
+
+    cy.get('[data-cy="filter-agent-11"]').click();
+    cy.get('[data-cy="parcel-row-301"]').should("be.visible");
+    cy.get('[data-cy="parcel-row-303"]').should("be.visible");
+    cy.get('[data-cy="parcel-row-302"]').should("not.exist");
+    cy.get('[data-cy="parcel-row-304"]').should("not.exist");
+
+    cy.get('[data-cy="filter-agent-all"]').click();
+    cy.get('[data-cy="parcel-row-304"]').should("be.visible");
   });
 
   it("Test 2: Écran 05 Pointage - Démarrage de Tournée et Validation de Livraison (LIVRE_ENCAISSE)", () => {

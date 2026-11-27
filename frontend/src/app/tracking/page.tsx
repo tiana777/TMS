@@ -426,18 +426,7 @@ export default function TrackingPage() {
     return status === filter;
   };
 
-  // Helper to check parcel ownership / receptionist filter
-  // Les agents de quai peuvent voir tous les colis entre agents sur le Hub
-  // Le filtre de réceptionniste permet de cibler un agent si désiré
-  const isParcelOwnedByAgent = (p: Parcel) => {
-    if (receptionistFilter !== "ALL") {
-      return p.receptionniste_id === receptionistFilter;
-    }
-    return true;
-  };
-
-  // Scoped parcels for currently selected tour / courier / agent / flux (used to compute dynamic tab counts and live metrics)
-  const scopedParcels = useMemo(() => {
+  const receptionistFilterParcels = useMemo(() => {
     let list = parcels;
     if (selectedCourierId !== "ALL") {
       list = list.filter((p) => p.courier_id === selectedCourierId);
@@ -445,25 +434,17 @@ export default function TrackingPage() {
     if (selectedTourId !== "ALL") {
       list = list.filter((p) => p.tour_id === selectedTourId);
     }
-    // Strict agent session / supervisor receptionist filter
-    list = list.filter(isParcelOwnedByAgent);
-
-    // Flux filter
     if (fluxFilter !== "ALL") {
       list = list.filter((p) => (p.flux_type || "COD") === fluxFilter);
     }
-
     return list;
-  }, [
-    parcels,
-    selectedCourierId,
-    selectedTourId,
-    currentUserRole,
-    activeUserNom,
-    activeUserId,
-    receptionistFilter,
-    fluxFilter,
-  ]);
+  }, [parcels, selectedCourierId, selectedTourId, fluxFilter]);
+
+  // Scoped parcels for currently selected tour / courier / agent / flux (used to compute dynamic tab counts and live metrics)
+  const scopedParcels = useMemo(() => {
+    if (receptionistFilter === "ALL") return receptionistFilterParcels;
+    return receptionistFilterParcels.filter((p) => p.receptionniste_id === receptionistFilter);
+  }, [receptionistFilterParcels, receptionistFilter]);
 
   // Tab counts dynamically calculated for the scoped parcels
   const tabCounts = useMemo(() => {
@@ -1369,21 +1350,50 @@ export default function TrackingPage() {
               <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5 shrink-0">
                 <User className="w-3.5 h-3.5 text-blue-600" /> Agent Réception Quai :
               </span>
-              <select
-                data-cy="receptionist-filter"
-                value={receptionistFilter}
-                onChange={(e) =>
-                  setReceptionistFilter(e.target.value === "ALL" ? "ALL" : Number(e.target.value))
-                }
-                className="bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg px-2.5 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs cursor-pointer"
-              >
-                <option value="ALL">🌐 Tous les Agents Réception (Quai)</option>
+              <div className="flex flex-wrap items-center gap-1.5" data-cy="receptionist-filters">
+                <button
+                  type="button"
+                  data-cy="filter-agent-all"
+                  aria-pressed={receptionistFilter === "ALL"}
+                  onClick={() => setReceptionistFilter("ALL")}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 border ${
+                    receptionistFilter === "ALL"
+                      ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                      : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-xs"
+                  }`}
+                >
+                  <span>👥 Tous les Agents</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums font-mono ${
+                    receptionistFilter === "ALL" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}>
+                    {receptionistFilterParcels.length}
+                  </span>
+                </button>
                 {receptionists.map((agent) => (
-                  <option key={agent.id} value={agent.id}>
-                    👤 {agent.nom_complet} ({agent.username})
-                  </option>
+                  <button
+                    key={agent.id}
+                    type="button"
+                    data-cy={`filter-agent-${agent.id}`}
+                    aria-pressed={receptionistFilter === agent.id}
+                    onClick={() => setReceptionistFilter(agent.id)}
+                    title={`${agent.nom_complet} (${agent.username})`}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 border cursor-pointer ${
+                      receptionistFilter === agent.id
+                        ? "bg-slate-900 text-white border-slate-900 shadow-xs font-semibold"
+                        : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-xs"
+                    }`}
+                  >
+                    <span>👤 {agent.nom_complet}</span>
+                    <span className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums font-mono ${
+                      receptionistFilter === agent.id
+                        ? "bg-white/20 text-white"
+                        : "bg-slate-100 text-slate-600"
+                    }`}>
+                      {receptionistFilterParcels.filter((p) => p.receptionniste_id === agent.id).length}
+                    </span>
+                  </button>
                 ))}
-              </select>
+              </div>
             </>
           )}
 
