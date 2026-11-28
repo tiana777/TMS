@@ -49,6 +49,13 @@ import {
 import { Parcel, Tour, Courier, ParcelStatus } from "@/types";
 import { getTodayDateString } from "@/lib/date";
 import { useCompany } from "@/context/CompanyContext";
+import {
+  calculateParcelCollectionSplit,
+  getCourierDueAmount,
+  getRecordedParcelCollections,
+  getVendorCodCollectedAmount,
+  getVendorPrepaidAmount,
+} from "@/lib/cashSettlement";
 
 function formatMGA(amount: number): string {
   if (amount === undefined || amount === null || isNaN(amount)) return "0\u00A0Ar";
@@ -58,6 +65,72 @@ function formatMGA(amount: number): string {
 function formatNumber(amount: number): string {
   if (amount === undefined || amount === null || isNaN(amount)) return "0";
   return amount.toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, "\u00A0");
+}
+
+function getSenderLabel(parcel: Parcel): string {
+  return parcel.sender_name?.trim()
+    || (parcel.vendor_id ? `Expéditeur #${parcel.vendor_id}` : "Expéditeur inconnu");
+}
+
+function getCourierLabel(
+  couriers: Courier[],
+  courierId?: number | null,
+  fallbackName?: string | null
+): string {
+  const courierName = courierId == null
+    ? null
+    : couriers.find((courier) => courier.id === courierId)?.name;
+  return courierName || fallbackName || (courierId == null ? "Non attribué" : `#${courierId}`);
+}
+
+type CashParcelFilters = {
+  senderFilter: string;
+  searchQuery: string;
+  statusFilter: string;
+  paymentFilter: string;
+  encaissementLieuFilter: string;
+  settlementFilter: string;
+};
+
+function matchesCashParcelFilters(parcel: Parcel, filters: CashParcelFilters): boolean {
+  if (filters.senderFilter !== "ALL" && getSenderLabel(parcel) !== filters.senderFilter) return false;
+  if (filters.settlementFilter === "PREPAID_VENDOR" && getVendorPrepaidAmount(parcel) <= 0) return false;
+
+  if (filters.searchQuery.trim()) {
+    const query = filters.searchQuery.toLowerCase();
+    const matches =
+      parcel.tracking_number.toLowerCase().includes(query)
+      || parcel.recipient_name?.toLowerCase().includes(query)
+      || parcel.recipient_phone?.toLowerCase().includes(query)
+      || parcel.sender_name?.toLowerCase().includes(query);
+    if (!matches) return false;
+  }
+
+  if (filters.statusFilter !== "ALL") {
+    if (filters.statusFilter === "A_VALIDER") {
+      if (!["ENCAISSE", "LIVRE_ENCAISSE", "LIVRE", "SOUS_TRAITE"].includes(parcel.status)) return false;
+    } else if (filters.statusFilter === "EN_COURS") {
+      if (!["EN_COURS", "ASSIGNE"].includes(parcel.status)) return false;
+    } else if (parcel.status !== filters.statusFilter) {
+      return false;
+    }
+  }
+
+  if (filters.paymentFilter !== "ALL" && parcel.payment_method !== filters.paymentFilter) return false;
+
+  if (filters.encaissementLieuFilter === "SIEGE" && parcel.encaissement_lieu !== "SIEGE") return false;
+  if (filters.encaissementLieuFilter === "LIVREUR" && parcel.encaissement_lieu === "SIEGE") return false;
+
+  return true;
+}
+
+function collectionSourceSummary(courier: number, vendor: number, siege: number): string {
+  const sources = [
+    courier > 0 ? `Livreur ${formatMGA(courier)}` : null,
+    vendor > 0 ? `Expéditeur ${formatMGA(vendor)}` : null,
+    siege > 0 ? `Quai ${formatMGA(siege)}` : null,
+  ].filter((source): source is string => source !== null);
+  return sources.length > 0 ? sources.join(" · ") : "Aucun montant";
 }
 
 export default function CashAndClosurePage() {
@@ -77,7 +150,10 @@ export default function CashAndClosurePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [paymentFilter, setPaymentFilter] = useState<string>("ALL");
+  const [senderFilter, setSenderFilter] = useState<string>("ALL");
+  const [senderSearchQuery, setSenderSearchQuery] = useState("");
   const [encaissementLieuFilter, setEncaissementLieuFilter] = useState<string>("ALL");
+  const [settlementFilter, setSettlementFilter] = useState<string>("ALL");
   const [selectedParcelIds, setSelectedParcelIds] = useState<number[]>([]);
   const [isSubmittingBulk, setIsSubmittingBulk] = useState(false);
   const [displayMode, setDisplayMode] = useState<"cards" | "table">("cards");
@@ -86,7 +162,7 @@ export default function CashAndClosurePage() {
   const [selectedTourId, setSelectedTourId] = useState<number | null>(null);
   const [selectedTourDetail, setSelectedTourDetail] = useState<Tour | null>(null);
   const [tourParcelFilter, setTourParcelFilter] = useState<
-    "ALL" | "DUE" | "SIEGE" | "PENDING" | "FAILED"
+    "ALL" | "DUE" | "SIEGE" | "VENDOR" | "PENDING" | "FAILED"
   >("ALL");
   const [tourDisplayMode, setTourDisplayMode] = useState<"cards" | "table">("cards");
   const [loadingTourDetail, setLoadingTourDetail] = useState(false);
@@ -121,6 +197,14 @@ export default function CashAndClosurePage() {
     }[];
   } | null>(null);
 
+  const getParcelCourierName = (parcel: Parcel): string => {
+    const tour = tours.find((item) => item.id === parcel.tour_id);
+    const fallbackName = selectedTourDetail?.id === parcel.tour_id
+      ? selectedTourDetail?.courier_name
+      : tour?.courier_name;
+    return getCourierLabel(couriers, parcel.courier_id ?? tour?.courier_id, fallbackName);
+  };
+
   // Rechargement du détail complet d'une tournée
   const loadTourDetail = async (tourId: number) => {
     setLoadingTourDetail(true);
@@ -149,17 +233,14 @@ export default function CashAndClosurePage() {
               p.status === "CLOTURE_CAISSE" ||
               p.status === "SOUS_TRAITE"
             ) {
-              // Si le COD est perçu au Siège, le livreur n'a pas encaissé ces fonds
-              if (p.encaissement_lieu === "SIEGE") {
-                return;
-              }
+              const courierCollection = getRecordedParcelCollections(p).courier;
               if (p.payment_method === "ESPECES") {
-                cashSum += p.total_to_collect;
+                cashSum += courierCollection;
               } else if (
                 p.payment_method &&
                 ["MVOLA", "AIRTEL", "ORANGE_MONEY"].includes(p.payment_method)
               ) {
-                mobileSum += p.total_to_collect;
+                mobileSum += courierCollection;
               }
             }
           });
@@ -287,6 +368,47 @@ export default function CashAndClosurePage() {
     );
   }, [parcels]);
 
+  const senderOptions = useMemo(
+    () => Array.from(new Set(parcels.map(getSenderLabel))).sort((a, b) => a.localeCompare(b, "fr")),
+    [parcels]
+  );
+
+  const senderSummaries = useMemo(() => {
+    const summaries = new Map<string, { label: string; count: number; total: number; codCollected: number }>();
+
+    parcels.forEach((parcel) => {
+      const label = getSenderLabel(parcel);
+      const current = summaries.get(label) || { label, count: 0, total: 0, codCollected: 0 };
+      const prepaidToVendor = getVendorPrepaidAmount(parcel);
+      current.count += 1;
+      current.total += parcel.total_to_collect + prepaidToVendor;
+      current.codCollected += prepaidToVendor;
+      current.codCollected += getVendorCodCollectedAmount(parcel);
+      summaries.set(label, current);
+    });
+
+    return Array.from(summaries.values()).sort((a, b) => a.label.localeCompare(b.label, "fr"));
+  }, [parcels]);
+  const totalSenderCodCollected = useMemo(
+    () => senderSummaries.reduce((total, sender) => total + sender.codCollected, 0),
+    [senderSummaries]
+  );
+
+  const visibleSenderSummaries = useMemo(() => {
+    const query = senderSearchQuery.trim().toLowerCase();
+    if (!query) return senderSummaries;
+    return senderSummaries.filter((sender) => sender.label.toLowerCase().includes(query));
+  }, [senderSummaries, senderSearchQuery]);
+
+  const filteredSiegeParcels = useMemo(
+    () => siegeParcels.filter((p) => senderFilter === "ALL" || getSenderLabel(p) === senderFilter),
+    [siegeParcels, senderFilter]
+  );
+  const filteredSiegeTotal = useMemo(
+    () => filteredSiegeParcels.reduce((total, p) => total + p.total_to_collect, 0),
+    [filteredSiegeParcels]
+  );
+
   // Calcul des métriques de caisse
   const cashMetrics = useMemo(() => {
     let totalCOD = 0;
@@ -302,22 +424,22 @@ export default function CashAndClosurePage() {
     let inTourAmount = 0;
     let totalSiege = 0;
     let totalLivreur = 0;
+    let totalVendor = 0;
 
     codParcels.forEach((p) => {
       totalCOD += p.total_to_collect;
-      if (p.encaissement_lieu === "SIEGE") {
-        totalSiege += p.total_to_collect;
-      } else {
-        totalLivreur += p.total_to_collect;
-      }
+      const collections = getRecordedParcelCollections(p);
+      totalSiege += collections.siege;
+      totalLivreur += collections.courier;
+      totalVendor += collections.vendor;
 
       if (p.status === "CLOTURE_CAISSE") {
         closedCount++;
-        closedAmount += p.total_to_collect;
+        closedAmount += collections.total;
       } else if (
         ["ENCAISSE", "LIVRE_ENCAISSE", "LIVRE", "SOUS_TRAITE"].includes(p.status)
       ) {
-        pendingValidation += p.total_to_collect;
+        pendingValidation += collections.total;
         pendingCount++;
       } else if (["EN_COURS", "ASSIGNE"].includes(p.status)) {
         inTourCount++;
@@ -326,13 +448,13 @@ export default function CashAndClosurePage() {
 
       if (["ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE", "SOUS_TRAITE"].includes(p.status)) {
         if (p.payment_method === "ESPECES") {
-          totalEspeces += p.total_to_collect;
+          totalEspeces += collections.total;
         } else if (p.payment_method === "MVOLA") {
-          totalMvola += p.total_to_collect;
+          totalMvola += collections.total;
         } else if (p.payment_method === "AIRTEL") {
-          totalAirtel += p.total_to_collect;
+          totalAirtel += collections.total;
         } else if (p.payment_method === "ORANGE_MONEY") {
-          totalOrange += p.total_to_collect;
+          totalOrange += collections.total;
         }
       }
     });
@@ -354,54 +476,24 @@ export default function CashAndClosurePage() {
       inTourAmount,
       totalSiege,
       totalLivreur,
+      totalVendor,
       totalCount: codParcels.length,
     };
   }, [codParcels]);
 
   // Filtrage des colis pour la vue Écran 07
   const filteredParcels = useMemo(() => {
-    return codParcels.filter((p) => {
-      // Recherche
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchTracking = p.tracking_number.toLowerCase().includes(q);
-        const matchRecipient = p.recipient_name?.toLowerCase().includes(q);
-        const matchPhone = p.recipient_phone?.toLowerCase().includes(q);
-        const matchSender = p.sender_name?.toLowerCase().includes(q);
-        if (!matchTracking && !matchRecipient && !matchPhone && !matchSender) {
-          return false;
-        }
-      }
+    if (settlementFilter === "PREPAID_VENDOR") return [];
+    const filters = { senderFilter, searchQuery, statusFilter, paymentFilter, encaissementLieuFilter, settlementFilter };
+    return codParcels.filter((parcel) => matchesCashParcelFilters(parcel, filters));
+  }, [codParcels, searchQuery, statusFilter, paymentFilter, senderFilter, encaissementLieuFilter, settlementFilter]);
 
-      // Filtre statut
-      if (statusFilter !== "ALL") {
-        if (statusFilter === "A_VALIDER") {
-          if (!["ENCAISSE", "LIVRE_ENCAISSE", "LIVRE", "SOUS_TRAITE"].includes(p.status)) {
-            return false;
-          }
-        } else if (statusFilter === "EN_COURS") {
-          if (!["EN_COURS", "ASSIGNE"].includes(p.status)) {
-            return false;
-          }
-        } else if (p.status !== statusFilter) {
-          return false;
-        }
-      }
-
-      // Filtre méthode de paiement
-      if (paymentFilter !== "ALL") {
-        if (p.payment_method !== paymentFilter) return false;
-      }
-
-      // Filtre lieu d'encaissement (Siège vs Livreur)
-      if (encaissementLieuFilter !== "ALL") {
-        if (encaissementLieuFilter === "SIEGE" && p.encaissement_lieu !== "SIEGE") return false;
-        if (encaissementLieuFilter === "LIVREUR" && p.encaissement_lieu === "SIEGE") return false;
-      }
-
-      return true;
-    });
-  }, [codParcels, searchQuery, statusFilter, paymentFilter, encaissementLieuFilter]);
+  const filteredPrepaidVendorParcels = useMemo(() => {
+    const filters = { senderFilter, searchQuery, statusFilter, paymentFilter, encaissementLieuFilter, settlementFilter };
+    return parcels.filter(
+      (parcel) => getVendorPrepaidAmount(parcel) > 0 && matchesCashParcelFilters(parcel, filters)
+    );
+  }, [parcels, searchQuery, statusFilter, paymentFilter, senderFilter, encaissementLieuFilter, settlementFilter]);
 
   // Actions de sélection groupée
   const handleToggleSelectAll = () => {
@@ -493,12 +585,7 @@ export default function CashAndClosurePage() {
 
   // Calculs financiers détaillés pour la décharge de tournée au Quai (Écran 08)
   const getClientCollectedAmount = (p: Parcel): number => {
-    const splitSum = (p.montant_encaisse_livreur || 0) + (p.montant_encaisse_vendeur || 0);
-    if (splitSum > 0) return splitSum;
-    if (["ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE", "SOUS_TRAITE"].includes(p.status)) {
-      return p.total_to_collect || 0;
-    }
-    return 0;
+    return getRecordedParcelCollections(p).total;
   };
 
   const tourFinancials = useMemo(() => {
@@ -508,11 +595,13 @@ export default function CashAndClosurePage() {
       pendingParcels: [] as Parcel[],
       failedParcels: [] as Parcel[],
       siegeParcels: [] as Parcel[],
+      vendorDirectParcels: [] as Parcel[],
       courierParcels: [] as Parcel[],
       grossTotal: 0,
       grossMerchandise: 0,
       grossDeliveryFee: 0,
       siegeTotal: 0,
+      vendorDirectTotal: 0,
       courierTheoreticalDue: 0,
       courierMerchandiseDue: 0,
       courierFeeDue: 0,
@@ -528,6 +617,7 @@ export default function CashAndClosurePage() {
       clientCollectedCount: 0,
       clientCollectedCourierTotal: 0,
       clientCollectedVendorTotal: 0,
+      clientCollectedSiegeTotal: 0,
       deliveredUnconfirmedTotal: 0,
       vendorBreakdown: [] as {
         vendorId: number | null;
@@ -551,12 +641,14 @@ export default function CashAndClosurePage() {
     const pendingParcels: Parcel[] = [];
     const failedParcels: Parcel[] = [];
     const siegeParcels: Parcel[] = [];
+    const vendorDirectParcels: Parcel[] = [];
     const courierParcels: Parcel[] = [];
 
     let grossTotal = 0;
     let grossMerchandise = 0;
     let grossDeliveryFee = 0;
     let siegeTotal = 0;
+    let vendorDirectTotal = 0;
     let courierTheoreticalDue = 0;
     let courierMerchandiseDue = 0;
     let courierFeeDue = 0;
@@ -572,21 +664,18 @@ export default function CashAndClosurePage() {
     let clientCollectedCount = 0;
     let clientCollectedCourierTotal = 0;
     let clientCollectedVendorTotal = 0;
+    let clientCollectedSiegeTotal = 0;
     let deliveredUnconfirmedTotal = 0;
 
     allParcels.forEach((p) => {
-      const collected = getClientCollectedAmount(p);
+      const collections = getRecordedParcelCollections(p);
+      const collected = collections.total;
       if (collected > 0) {
         clientCollectedTotal += collected;
         clientCollectedCount += 1;
-        if (p.montant_encaisse_vendeur && p.montant_encaisse_vendeur > 0) {
-          clientCollectedVendorTotal += p.montant_encaisse_vendeur;
-        }
-        if (p.montant_encaisse_livreur && p.montant_encaisse_livreur > 0) {
-          clientCollectedCourierTotal += p.montant_encaisse_livreur;
-        } else if (p.encaissement_lieu !== "SIEGE" && p.encaissement_lieu !== "DIRECT_VENDEUR") {
-          clientCollectedCourierTotal += collected;
-        }
+        clientCollectedCourierTotal += collections.courier;
+        clientCollectedVendorTotal += collections.vendor;
+        clientCollectedSiegeTotal += collections.siege;
       }
 
       if (deliveredStatuses.includes(p.status)) {
@@ -599,29 +688,35 @@ export default function CashAndClosurePage() {
           deliveredUnconfirmedTotal += p.total_to_collect;
         }
 
+        const collectionSplit = calculateParcelCollectionSplit(p);
+        const courierDue = getCourierDueAmount(p);
         if (p.encaissement_lieu === "SIEGE") {
           siegeTotal += p.total_to_collect;
           siegeParcels.push(p);
         } else {
-          courierTheoreticalDue += p.total_to_collect;
-          courierMerchandiseDue += p.merchandise_amount;
-          if (!p.frais_prepayes_vendeur) {
-            courierFeeDue += p.delivery_fee;
+          vendorDirectTotal += collectionSplit.vendorMerchandise + collectionSplit.vendorFee;
+          if (p.encaissement_lieu === "DIRECT_VENDEUR") {
+            vendorDirectParcels.push(p);
           }
-          courierParcels.push(p);
+          courierTheoreticalDue += courierDue;
+          courierMerchandiseDue += collectionSplit.courierMerchandise;
+          courierFeeDue += collectionSplit.courierFee;
+          if (courierDue > 0) {
+            courierParcels.push(p);
 
-          if (p.payment_method === "ESPECES") {
-            expectedCashTotal += p.total_to_collect;
-            expectedCashCount += 1;
-          } else if (
-            p.payment_method &&
-            ["MVOLA", "AIRTEL", "ORANGE_MONEY"].includes(p.payment_method)
-          ) {
-            expectedMobileTotal += p.total_to_collect;
-            expectedMobileCount += 1;
-          } else {
-            expectedOtherTotal += p.total_to_collect;
-            expectedOtherCount += 1;
+            if (p.payment_method === "ESPECES") {
+              expectedCashTotal += courierDue;
+              expectedCashCount += 1;
+            } else if (
+              p.payment_method &&
+              ["MVOLA", "AIRTEL", "ORANGE_MONEY"].includes(p.payment_method)
+            ) {
+              expectedMobileTotal += courierDue;
+              expectedMobileCount += 1;
+            } else {
+              expectedOtherTotal += courierDue;
+              expectedOtherCount += 1;
+            }
           }
         }
       } else if (pendingStatuses.includes(p.status)) {
@@ -649,11 +744,13 @@ export default function CashAndClosurePage() {
         byVendor[key] = { vendorId: p.vendor_id ?? null, vendorName: name, parcels: [], totalMerch: 0, totalFee: 0, totalCollected: 0 };
       }
       if (deliveredStatuses.includes(p.status) && p.encaissement_lieu !== "SIEGE") {
-        const collected = getClientCollectedAmount(p);
+        const collectionSplit = calculateParcelCollectionSplit(p);
+        const courierDue = getCourierDueAmount(p);
+        if (courierDue <= 0) return;
         byVendor[key].parcels.push(p);
-        byVendor[key].totalMerch += p.merchandise_amount || 0;
-        byVendor[key].totalFee += p.frais_prepayes_vendeur ? 0 : (p.delivery_fee || 0);
-        byVendor[key].totalCollected += collected > 0 ? collected : (p.total_to_collect || 0);
+        byVendor[key].totalMerch += collectionSplit.courierMerchandise;
+        byVendor[key].totalFee += collectionSplit.courierFee;
+        byVendor[key].totalCollected += courierDue;
       }
     });
     const vendorBreakdown = Object.values(byVendor)
@@ -666,11 +763,13 @@ export default function CashAndClosurePage() {
       pendingParcels,
       failedParcels,
       siegeParcels,
+      vendorDirectParcels,
       courierParcels,
       grossTotal,
       grossMerchandise,
       grossDeliveryFee,
       siegeTotal,
+      vendorDirectTotal,
       courierTheoreticalDue,
       courierMerchandiseDue,
       courierFeeDue,
@@ -686,6 +785,7 @@ export default function CashAndClosurePage() {
       clientCollectedCount,
       clientCollectedCourierTotal,
       clientCollectedVendorTotal,
+      clientCollectedSiegeTotal,
       deliveredUnconfirmedTotal,
       vendorBreakdown,
     };
@@ -961,12 +1061,12 @@ return (
         <div className="space-y-4" data-cy="view-caisse">
           {/* KPI Cards Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 min-w-0">
-            {/* Card 1: Total COD Encaissé / Dû */}
+            {/* Card 1: Total client à recouvrer */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200/90 border-l-4 border-l-emerald-500 shadow-xs flex flex-col justify-between min-w-0">
               <div>
                 <div className="flex items-center justify-between text-slate-500 mb-1.5">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Total COD Encaissé / Dû
+                    Total client (COD + frais)
                   </span>
                   <Coins className="w-4 h-4 text-emerald-600" />
                 </div>
@@ -975,8 +1075,8 @@ return (
                 </div>
               </div>
               <div className="mt-2 text-[11px] text-slate-500 flex items-center justify-between border-t border-slate-100 pt-1.5">
-                <span>Sur {cashMetrics.totalCount} colis COD</span>
-                <span className="font-semibold text-emerald-700">100% rapproché</span>
+                <span>Sur {cashMetrics.totalCount} colis de caisse</span>
+                <span className="font-semibold text-emerald-700">Encaissé ou restant dû</span>
               </div>
             </div>
 
@@ -985,7 +1085,7 @@ return (
               <div>
                 <div className="flex items-center justify-between text-slate-500 mb-1.5">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Espèces Remises au Hub
+                    Espèces encaissées
                   </span>
                   <DollarSign className="w-4 h-4 text-teal-600" />
                 </div>
@@ -994,7 +1094,7 @@ return (
                 </div>
               </div>
               <div className="mt-2 text-[11px] text-slate-500 border-t border-slate-100 pt-1.5">
-                Billetage compté & vérifié
+                Tous les collecteurs confondus
               </div>
             </div>
 
@@ -1003,7 +1103,7 @@ return (
               <div>
                 <div className="flex items-center justify-between text-slate-500 mb-1.5">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Mobile Money Réconcilié
+                    Mobile Money encaissé
                   </span>
                   <Smartphone className="w-4 h-4 text-amber-600" />
                 </div>
@@ -1044,6 +1144,75 @@ return (
             </div>
           </div>
 
+          {/* Liste des marchands / expéditeurs */}
+          <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm min-w-0">
+            <div className="flex flex-col gap-3">
+              <div className="relative w-full max-w-sm">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={senderSearchQuery}
+                  onChange={(e) => setSenderSearchQuery(e.target.value)}
+                  placeholder="Filtrer les marchands..."
+                  className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-medium"
+                  data-cy="sender-list-search"
+                />
+              </div>
+
+              <div
+                className="grid w-full min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2"
+                data-cy="sender-list-grid"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSenderFilter("ALL")}
+                  className={`min-w-0 w-full px-3 py-2 rounded-xl border text-left transition ${
+                    senderFilter === "ALL"
+                      ? "bg-emerald-600 border-emerald-600 text-white shadow-sm"
+                      : "bg-slate-50 border-slate-200 text-slate-700 hover:border-emerald-300"
+                  }`}
+                  data-cy="sender-list-all"
+                >
+                  <span className="block text-[11px] font-bold">Tous les marchands</span>
+                  <span className="block text-[10px] mt-0.5 opacity-90">
+                    {parcels.length} colis
+                  </span>
+                  <span className="block text-[9px] mt-1 font-semibold">
+                    COD encaissé par les expéditeurs :{" "}
+                    <span data-cy="sender-list-all-cod">{formatMGA(totalSenderCodCollected)}</span>
+                  </span>
+                </button>
+
+                {visibleSenderSummaries.map((sender) => (
+                  <button
+                    type="button"
+                    key={sender.label}
+                    onClick={() => setSenderFilter(sender.label)}
+                    className={`min-w-0 w-full px-3 py-2 rounded-xl border text-left transition ${
+                      senderFilter === sender.label
+                        ? "bg-emerald-50 border-emerald-400 text-emerald-900 ring-1 ring-emerald-200"
+                        : "bg-white border-slate-200 text-slate-700 hover:border-emerald-300"
+                    }`}
+                    data-cy={`sender-list-${sender.label}`}
+                  >
+                    <span className="block text-[11px] font-bold truncate" title={sender.label}>
+                      {sender.label}
+                    </span>
+                    <span className="flex min-w-0 items-center justify-between gap-2 mt-1 text-[10px]">
+                      <span className="shrink-0 font-semibold">{sender.count} colis</span>
+                      <span className="min-w-0 truncate text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                        {formatMGA(sender.total)}
+                      </span>
+                    </span>
+                    <span className="block mt-1 text-[9px] font-semibold">
+                      COD encaissé par l&apos;expéditeur : {formatMGA(sender.codCollected)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Action & Filter Toolbar */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col xl:flex-row xl:items-center justify-between gap-3 min-w-0 max-w-full">
             <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
@@ -1076,6 +1245,19 @@ return (
                 <option value="ANNULE_RETOUR">❌ Annulés / Refus</option>
               </select>
 
+              {/* Sender Filter */}
+              <select
+                value={senderFilter}
+                onChange={(e) => setSenderFilter(e.target.value)}
+                className="w-full sm:w-auto px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:bg-white focus:outline-none cursor-pointer"
+                data-cy="sender-cash-filter"
+              >
+                <option value="ALL">Tous les expéditeurs</option>
+                {senderOptions.map((sender) => (
+                  <option key={sender} value={sender}>{sender}</option>
+                ))}
+              </select>
+
               {/* Payment Method Filter */}
               <select
                 value={paymentFilter}
@@ -1091,6 +1273,16 @@ return (
                 <option value="VIREMENT">🏦 Virement Bancaire</option>
               </select>
 
+              <select
+                value={settlementFilter}
+                onChange={(e) => setSettlementFilter(e.target.value)}
+                className="w-full sm:w-auto px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:bg-white focus:outline-none cursor-pointer"
+                data-cy="settlement-cash-filter"
+              >
+                <option value="ALL">Toutes les situations de règlement</option>
+                <option value="PREPAID_VENDOR">Encaissé chez l&apos;expéditeur</option>
+              </select>
+
               {/* Lieu d'encaissement Filter */}
               <select
                 value={encaissementLieuFilter}
@@ -1099,8 +1291,9 @@ return (
                 data-cy="encaissement-lieu-filter"
               >
                 <option value="ALL">Tous les lieux de recouvrement</option>
-                <option value="SIEGE">🏢 Récupéré au Siège ({formatMGA(cashMetrics.totalSiege)})</option>
-                <option value="LIVREUR">🛵 Récupéré par Livreur ({formatMGA(cashMetrics.totalLivreur)})</option>
+                <option value="SIEGE">🏢 Encaissé au quai ({formatMGA(cashMetrics.totalSiege)})</option>
+                <option value="LIVREUR">🛵 Encaissé par livreur ({formatMGA(cashMetrics.totalLivreur)})</option>
+                <option value="DIRECT_VENDEUR">🏪 Encaissé par expéditeur ({formatMGA(cashMetrics.totalVendor)})</option>
               </select>
             </div>
 
@@ -1151,11 +1344,86 @@ return (
           {/* Empty State */}
           {filteredParcels.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
-              <Coins className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-              <p className="font-semibold text-slate-600">Aucun colis COD trouvé pour ces critères</p>
-              <p className="text-xs text-slate-400 mt-1">
-                Ajustez vos filtres ou sélectionnez une autre date.
-              </p>
+              {filteredPrepaidVendorParcels.length > 0 ? (
+                <div className="max-w-5xl mx-auto space-y-4 text-left">
+                  <div className="flex items-start gap-3">
+                    <span className="shrink-0 rounded-xl bg-emerald-100 p-2 text-emerald-700">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-slate-800">
+                        Colis encaissés chez l&apos;expéditeur
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Ces montants ne sont pas à réclamer au livreur ni à valider une seconde fois en caisse.
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                      {filteredPrepaidVendorParcels.length} colis
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 text-left md:grid-cols-2">
+                    {filteredPrepaidVendorParcels.map((parcel) => (
+                      <div
+                        key={parcel.id}
+                        data-cy={`prepaid-vendor-parcel-${parcel.id}`}
+                        className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="inline-block rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs font-bold text-slate-900">
+                              BDR-{parcel.tracking_number}
+                            </span>
+                            <p className="mt-2 truncate text-sm font-bold text-slate-900" title={parcel.recipient_name}>
+                              {parcel.recipient_name}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                              COD réglé au marchand
+                            </span>
+                            <span className="font-mono text-sm font-black text-emerald-800">
+                              {formatMGA(getVendorPrepaidAmount(parcel))}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="mt-3 grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 text-xs sm:grid-cols-2">
+                          <div>
+                            <span className="block text-[10px] font-bold uppercase text-slate-400">Expéditeur</span>
+                            <span className="font-semibold text-slate-700">{getSenderLabel(parcel)}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] font-bold uppercase text-slate-400">Mode de paiement</span>
+                            <span className="mt-1 inline-block">{getPaymentBadge(parcel.payment_method)}</span>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] font-bold uppercase text-slate-400">Livreur</span>
+                            <span className="font-semibold text-slate-700">{getParcelCourierName(parcel)}</span>
+                          </div>
+                          {parcel.payment_reference && (
+                            <div>
+                              <span className="block text-[10px] font-bold uppercase text-slate-400">Référence de paiement</span>
+                              <span className="break-all font-mono font-semibold text-slate-700">{parcel.payment_reference}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Coins className="w-12 h-12 mx-auto mb-3 text-slate-300" />
+                  <p className="font-semibold text-slate-600">
+                    {settlementFilter === "PREPAID_VENDOR"
+                      ? "Aucun colis déjà réglé chez l'expéditeur pour ces critères"
+                      : "Aucun colis COD trouvé pour ces critères"}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Ajustez vos filtres ou sélectionnez une autre date.
+                  </p>
+                </>
+              )}
             </div>
           ) : displayMode === "cards" ? (
             /* VUE 1 : AFFICHAGE EN CARTES (AUCUN DÉBORDEMENT HORIZONTAL) */
@@ -1187,12 +1455,14 @@ return (
               </div>
 
               {/* Cards Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3.5">
                 {filteredParcels.map((parcel) => {
                   const isSelectable =
                     ["ENCAISSE", "LIVRE_ENCAISSE", "LIVRE", "SOUS_TRAITE"].includes(parcel.status);
                   const isSelected = selectedParcelIds.includes(parcel.id);
                   const isClosed = parcel.status === "CLOTURE_CAISSE";
+                  const isCollectionConfirmed =
+                    ["ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE", "SOUS_TRAITE"].includes(parcel.status);
 
                   return (
                     <div
@@ -1240,10 +1510,16 @@ return (
                                 ? "bg-slate-100 text-slate-500 border-slate-200"
                                 : parcel.encaissement_lieu === "SIEGE"
                                   ? "bg-blue-50 text-blue-800 border-blue-200"
-                                  : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                                    ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
                                 }`}
                             >
-                              {parcel.encaissement_lieu === "SIEGE" ? "🏢 Au Siège" : "🛵 Par Livreur"}
+                              {parcel.encaissement_lieu === "SIEGE"
+                                ? "🏢 Au Quai"
+                                : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                                  ? "🏪 Expéditeur"
+                                  : `🛵 ${getParcelCourierName(parcel)}`}
                             </span>
                             <StatusBadge status={parcel.status} encaissement_lieu={parcel.encaissement_lieu} />
                           </div>
@@ -1276,6 +1552,15 @@ return (
                               Exp: <strong>{parcel.sender_name}</strong>
                             </div>
                           )}
+                          <div className="text-[10px] text-slate-600 flex items-center gap-1">
+                            <Truck className="w-3 h-3 shrink-0" />
+                            Livreur : <strong>{getParcelCourierName(parcel)}</strong>
+                          </div>
+                          {parcel.encaissement_lieu === "SIEGE" && parcel.payment_reference && (
+                            <div className="text-[10px] text-indigo-700 break-all">
+                              Réf. paiement : <span className="font-mono font-semibold">{parcel.payment_reference}</span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="space-y-0.5 sm:border-l sm:border-slate-100 sm:pl-2">
@@ -1292,11 +1577,44 @@ return (
                         </div>
                       </div>
 
+                      {(() => {
+                        const split = calculateParcelCollectionSplit(parcel);
+                        const confirmed = ["ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE", "SOUS_TRAITE"].includes(parcel.status);
+                        return (
+                          <div className="rounded-lg bg-slate-50 border border-slate-100 px-2 py-1.5">
+                            <div className="text-[9px] uppercase font-bold tracking-wider text-slate-500 mb-1">
+                              {confirmed ? "Répartition encaissée" : "Répartition prévue"}
+                            </div>
+                            <div className="grid grid-cols-3 gap-1 text-[9px] leading-4">
+                              <div data-cy="collection-source-courier" className="text-emerald-800">
+                                <span className="font-bold">Livreur</span>
+                                <span className="block font-mono">COD encaissé {formatNumber(split.courierMerchandise)} Ar</span>
+                                <span className="block font-mono">Frais encaissés {formatNumber(split.courierFee)} Ar</span>
+                              </div>
+                              <div data-cy="collection-source-vendor" className="text-indigo-800">
+                                <span className="font-bold">Expéditeur</span>
+                                <span className="block font-mono">COD encaissé {formatNumber(split.vendorMerchandise)} Ar</span>
+                                <span className="block font-mono">Frais encaissés {formatNumber(split.vendorFee)} Ar</span>
+                              </div>
+                              <div data-cy="collection-source-siege" className="text-blue-800">
+                                <span className="font-bold">Quai</span>
+                                <span className="block font-mono">COD encaissé {formatNumber(split.siegeMerchandise)} Ar</span>
+                                <span className="block font-mono">Frais encaissés {formatNumber(split.siegeFee)} Ar</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       {/* Bottom: Financial Total & Action */}
                       <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 bg-slate-50/60 -mx-2.5 -mb-2.5 px-2.5 py-1.5 rounded-b-xl">
                         <div>
                           <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
-                            Total COD à Encaisser
+                            {isClosed
+                              ? "Montant encaissé et validé"
+                              : isCollectionConfirmed
+                                ? "Montant encaissé (à valider en caisse)"
+                                : "Montant client à percevoir (COD + frais)"}
                           </span>
                           <span className="font-mono font-black text-sm text-emerald-800">
                             {formatMGA(parcel.total_to_collect)}
@@ -1436,6 +1754,9 @@ return (
                                 Exp: {parcel.sender_name}
                               </div>
                             )}
+                            <div className="text-[10px] text-slate-600">
+                              Livreur : {getParcelCourierName(parcel)}
+                            </div>
                           </td>
 
                           {/* Règlement & Lieu */}
@@ -1447,10 +1768,16 @@ return (
                                   ? "bg-slate-100 text-slate-500 border-slate-200"
                                   : parcel.encaissement_lieu === "SIEGE"
                                     ? "bg-blue-50 text-blue-800 border-blue-200"
-                                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                    : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                                      ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                      : "bg-emerald-50 text-emerald-800 border-emerald-200"
                                   }`}
                               >
-                                {parcel.encaissement_lieu === "SIEGE" ? "🏢 Siège" : "🛵 Livreur"}
+                                {parcel.encaissement_lieu === "SIEGE"
+                                  ? "🏢 Quai"
+                                  : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                                    ? "🏪 Expéditeur"
+                                    : "🛵 Livreur"}
                               </span>
                             </div>
                           </td>
@@ -1466,6 +1793,16 @@ return (
                             <div className="text-[10px] text-slate-400 font-mono">
                               Port: {formatNumber(parcel.delivery_fee || 0)}
                             </div>
+                            {(() => {
+                              const split = calculateParcelCollectionSplit(parcel);
+                              return (
+                                <div className="mt-1 text-[9px] leading-4 text-slate-500">
+                                  <div>Livreur — COD encaissé {formatNumber(split.courierMerchandise)} Ar · Frais encaissés {formatNumber(split.courierFee)} Ar</div>
+                                  <div>Expéditeur — COD encaissé {formatNumber(split.vendorMerchandise)} Ar · Frais encaissés {formatNumber(split.vendorFee)} Ar</div>
+                                  <div>Quai — COD encaissé {formatNumber(split.siegeMerchandise)} Ar · Frais encaissés {formatNumber(split.siegeFee)} Ar</div>
+                                </div>
+                              );
+                            })()}
                           </td>
 
                           {/* Statut */}
@@ -1713,8 +2050,19 @@ return (
                                 <td className="p-2.5">
                                   <span className="font-semibold block">{sp.recipient_name}</span>
                                   <span className="text-[10px] text-slate-400 font-mono">{sp.recipient_phone}</span>
+                                  <span className="text-[10px] text-slate-600 flex items-center gap-1">
+                                    <Truck className="w-3 h-3 shrink-0" />
+                                    Livreur : {getParcelCourierName(sp)}
+                                  </span>
                                 </td>
-                                <td className="p-2.5 whitespace-nowrap">{getPaymentBadge(sp.payment_method)}</td>
+                                <td className="p-2.5 whitespace-nowrap">
+                                  {getPaymentBadge(sp.payment_method)}
+                                  {sp.payment_reference && (
+                                    <span className="mt-1 block whitespace-normal break-all text-[10px] font-mono font-semibold text-indigo-700">
+                                      Réf. paiement : {sp.payment_reference}
+                                    </span>
+                                  )}
+                                </td>
                                 <td className="p-2.5 text-right font-mono font-medium text-slate-600 whitespace-nowrap">
                                   {formatMGA(sp.merchandise_amount)}
                                 </td>
@@ -1967,9 +2315,15 @@ return (
                         <span className="font-bold">{formatMGA(tourFinancials.grossTotal)}</span>
                       </div>
 
+                      {tourFinancials.vendorDirectTotal > 0 && (
+                        <div className="flex items-center justify-between text-indigo-700 text-xs pb-1">
+                          <span>− Part attribuée à l&apos;expéditeur :</span>
+                          <span className="font-bold">−{formatMGA(tourFinancials.vendorDirectTotal)}</span>
+                        </div>
+                      )}
                       {tourFinancials.siegeTotal > 0 && (
                         <div className="flex items-center justify-between text-blue-700 text-xs pb-1">
-                          <span>2. − Déjà Encaissé au Siège (Exclu) :</span>
+                          <span>− Part encaissée au quai :</span>
                           <span className="font-bold">−{formatMGA(tourFinancials.siegeTotal)}</span>
                         </div>
                       )}
@@ -1993,11 +2347,27 @@ return (
                             {formatMGA(tourFinancials.clientCollectedTotal)}
                           </span>
                         </div>
+                        {tourFinancials.clientCollectedCourierTotal > 0 && (
+                          <div className="flex items-center justify-between text-emerald-700">
+                            <span className="font-sans">Encaissé par le livreur :</span>
+                            <span className="font-bold whitespace-nowrap">
+                              {formatMGA(tourFinancials.clientCollectedCourierTotal)}
+                            </span>
+                          </div>
+                        )}
                         {tourFinancials.clientCollectedVendorTotal > 0 && (
                           <div className="flex items-center justify-between text-indigo-700">
-                            <span className="font-sans">Dont Direct Vendeur :</span>
+                            <span className="font-sans">Encaissé par l&apos;expéditeur :</span>
                             <span className="font-bold whitespace-nowrap">
                               {formatMGA(tourFinancials.clientCollectedVendorTotal)}
+                            </span>
+                          </div>
+                        )}
+                        {tourFinancials.clientCollectedSiegeTotal > 0 && (
+                          <div className="flex items-center justify-between text-blue-700">
+                            <span className="font-sans">Encaissé au quai :</span>
+                            <span className="font-bold whitespace-nowrap">
+                              {formatMGA(tourFinancials.clientCollectedSiegeTotal)}
                             </span>
                           </div>
                         )}
@@ -2260,8 +2630,8 @@ return (
                     </div>
                   </div>
 
-                  {/* 4-Card Summary Strip for quick observation */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {/* 5-Card Summary Strip for quick observation */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                     <div
                       onClick={() => setTourParcelFilter("DUE")}
                       className={`p-3.5 rounded-xl border cursor-pointer transition ${tourParcelFilter === "DUE"
@@ -2275,7 +2645,7 @@ return (
                           {tourFinancials.courierParcels.length}
                         </span>
                       </div>
-                      <div className="text-base font-black font-mono text-emerald-900 mt-1 tabular-nums">
+                      <div data-cy="tour-courier-due-total" className="text-base font-black font-mono text-emerald-900 mt-1 tabular-nums">
                         {formatMGA(tourFinancials.courierTheoreticalDue)}
                       </div>
                       <div className="text-[10px] text-emerald-700 mt-1 font-mono tabular-nums">
@@ -2292,7 +2662,7 @@ return (
                         }`}
                     >
                       <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-blue-800">
-                        <span>Encaissés Siège (Exclus)</span>
+                        <span>Au Quai (hors dû livreur)</span>
                         <span className="px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-mono">
                           {tourFinancials.siegeParcels.length}
                         </span>
@@ -2301,7 +2671,28 @@ return (
                         {formatMGA(tourFinancials.siegeTotal)}
                       </div>
                       <div className="text-[10px] text-blue-700 mt-1">
-                        Déjà perçus par le siège
+                        Montant imputé à la caisse du quai
+                      </div>
+                    </div>
+
+                    <div
+                      onClick={() => setTourParcelFilter("VENDOR")}
+                      className={`p-3.5 rounded-xl border cursor-pointer transition ${tourParcelFilter === "VENDOR"
+                        ? "bg-indigo-50 border-indigo-400 ring-2 ring-indigo-500/20"
+                        : "bg-indigo-50/40 border-indigo-200 hover:bg-indigo-50/80"
+                        }`}
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-indigo-800">
+                        <span>Direct expéditeur</span>
+                        <span className="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-mono">
+                          {tourFinancials.vendorDirectParcels.length}
+                        </span>
+                      </div>
+                      <div data-cy="tour-vendor-direct-total" className="text-base font-black font-mono text-indigo-900 mt-1 tabular-nums">
+                        {formatMGA(tourFinancials.vendorDirectTotal)}
+                      </div>
+                      <div className="text-[10px] text-indigo-700 mt-1">
+                        Part non due par le livreur
                       </div>
                     </div>
 
@@ -2361,7 +2752,11 @@ return (
                       },
                       {
                         key: "SIEGE" as const,
-                        label: `Au Siège (${tourFinancials.siegeParcels.length})`,
+                        label: `Au Quai (${tourFinancials.siegeParcels.length})`,
+                      },
+                      {
+                        key: "VENDOR" as const,
+                        label: `Direct expéditeur (${tourFinancials.vendorDirectParcels.length})`,
                       },
                       {
                         key: "PENDING" as const,
@@ -2399,9 +2794,11 @@ return (
                       const isDelivered = deliveredStatuses.includes(p.status);
                       const isPending = pendingStatuses.includes(p.status);
                       if (tourParcelFilter === "DUE")
-                        return isDelivered && p.encaissement_lieu !== "SIEGE";
+                        return isDelivered && getCourierDueAmount(p) > 0;
                       if (tourParcelFilter === "SIEGE")
                         return isDelivered && p.encaissement_lieu === "SIEGE";
+                      if (tourParcelFilter === "VENDOR")
+                        return isDelivered && p.encaissement_lieu === "DIRECT_VENDEUR";
                       if (tourParcelFilter === "PENDING") return isPending;
                       if (tourParcelFilter === "FAILED") return !isDelivered && !isPending;
                       return true;
@@ -2424,7 +2821,11 @@ return (
                             const isDelivered = deliveredStatuses.includes(p.status);
                             const isPending = pendingStatuses.includes(p.status);
                             const isSiege = p.encaissement_lieu === "SIEGE";
-                            const isCourierDue = isDelivered && !isSiege;
+                            const isDirectVendor = p.encaissement_lieu === "DIRECT_VENDEUR";
+                            const courierDue = getCourierDueAmount(p);
+                            const isCourierDue = isDelivered && courierDue > 0;
+                            const collectionSplit = calculateParcelCollectionSplit(p);
+                            const recordedCollections = getRecordedParcelCollections(p);
                             const hasCod = (p.merchandise_amount || 0) > 0;
 
                             return (
@@ -2471,12 +2872,19 @@ return (
                                       {p.flux_type}
                                     </span>
                                     <span
+                                      data-cy={`tour-parcel-courier-${p.id}`}
                                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border inline-flex items-center gap-1 ${isSiege
                                         ? "bg-blue-50 text-blue-800 border-blue-200"
-                                        : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                        : isDirectVendor
+                                          ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                          : "bg-emerald-50 text-emerald-800 border-emerald-200"
                                         }`}
                                     >
-                                      {isSiege ? "🏢 Au Siège" : "🛵 Par Livreur"}
+                                      {isSiege
+                                        ? "🏢 Au Quai"
+                                        : isDirectVendor
+                                          ? "🏪 Expéditeur"
+                                          : `🛵 ${getParcelCourierName(p)}`}
                                     </span>
                                   </div>
                                 </div>
@@ -2534,6 +2942,31 @@ return (
                                         {formatMGA(p.delivery_fee)}
                                       </span>
                                     </div>
+                                    <div className="text-[10px] text-slate-500">
+                                      Répartition COD : {collectionSourceSummary(
+                                        collectionSplit.courierMerchandise,
+                                        collectionSplit.vendorMerchandise,
+                                        collectionSplit.siegeMerchandise,
+                                      )}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500">
+                                      Répartition frais : {p.frais_prepayes_vendeur
+                                        ? "Prépayés par l'expéditeur (hors encaissement client)"
+                                        : collectionSourceSummary(
+                                          collectionSplit.courierFee,
+                                          collectionSplit.vendorFee,
+                                          collectionSplit.siegeFee,
+                                        )}
+                                    </div>
+                                    <div className="text-[10px] text-slate-500">
+                                      {recordedCollections.total > 0
+                                        ? `Encaissé : ${collectionSourceSummary(
+                                          recordedCollections.courier,
+                                          recordedCollections.vendor,
+                                          recordedCollections.siege,
+                                        )}`
+                                        : "Encaissement non confirmé"}
+                                    </div>
                                     <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100 font-bold text-slate-800">
                                       <span>Total Colis :</span>
                                       <span className="font-mono tabular-nums">
@@ -2572,9 +3005,13 @@ return (
                                 <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 bg-slate-50/70 -mx-4 -mb-4 px-4 py-2.5 rounded-b-2xl">
                                   <span className="text-[11px] font-semibold text-slate-600">
                                     {isCourierDue
-                                      ? "✅ Inclus dans le Dû Livreur au Quai"
+                                      ? isDirectVendor
+                                        ? "✅ Part du livreur due au quai"
+                                        : "✅ Inclus dans le Dû Livreur au Quai"
                                       : isSiege
-                                        ? "🏢 Exclu (Encaissé au Siège)"
+                                        ? "🏢 Exclu du dû livreur (encaissé au quai)"
+                                        : isDirectVendor
+                                          ? "🏪 Encaissé directement par l'expéditeur"
                                         : isPending
                                           ? `⏳ Exclu (Non livré : ${p.status.replace("_", " ").toLowerCase()})`
                                           : `⚠️ Exclu (${p.status.replace("_", " ").toLowerCase()})`}
@@ -2588,7 +3025,7 @@ return (
                                       }`}
                                   >
                                     {isCourierDue
-                                      ? formatMGA(p.total_to_collect)
+                                      ? formatMGA(courierDue)
                                       : isSiege
                                         ? "0\u00A0Ar"
                                         : formatMGA(p.total_to_collect)}
@@ -2609,14 +3046,12 @@ return (
                       (s, p) => s + getClientCollectedAmount(p),
                       0
                     );
-                    const sumDue = visibleParcels.reduce((s, p) => {
-                      const isDelivered = deliveredStatuses.includes(p.status);
-                      return s + (isDelivered && p.encaissement_lieu !== "SIEGE" ? p.total_to_collect : 0);
-                    }, 0);
+                    const sumDue = visibleParcels.reduce((s, p) =>
+                      s + (deliveredStatuses.includes(p.status) ? getCourierDueAmount(p) : 0), 0);
 
                     return (
                       <div className="overflow-x-auto rounded-xl border border-slate-200 shadow-2xs w-full max-w-full">
-                        <table className="min-w-[960px] w-full text-left text-xs border-collapse">
+                        <table className="min-w-[1120px] w-full text-left text-xs border-collapse">
                           <thead>
                             <tr className="bg-slate-50 text-slate-500 uppercase font-bold tracking-wider border-b border-slate-200">
                               <th className="py-2.5 px-3 whitespace-nowrap">N° BDR</th>
@@ -2624,6 +3059,7 @@ return (
                               <th className="py-2.5 px-3 whitespace-nowrap text-center">Statut</th>
                               <th className="py-2.5 px-3 whitespace-nowrap text-center">Type COD</th>
                               <th className="py-2.5 px-3 whitespace-nowrap">Règlement</th>
+                              <th className="py-2.5 px-3 min-w-[190px]">Répartition COD / Frais</th>
                               <th className="py-2.5 px-3 whitespace-nowrap text-right">
                                 COD (March.)
                               </th>
@@ -2645,7 +3081,10 @@ return (
                             {visibleParcels.map((p) => {
                               const isDelivered = deliveredStatuses.includes(p.status);
                               const isSiege = p.encaissement_lieu === "SIEGE";
-                              const isCourierDue = isDelivered && !isSiege;
+                              const isDirectVendor = p.encaissement_lieu === "DIRECT_VENDEUR";
+                              const courierDue = getCourierDueAmount(p);
+                              const isCourierDue = isDelivered && courierDue > 0;
+                              const collectionSplit = calculateParcelCollectionSplit(p);
                               const hasCod = (p.merchandise_amount || 0) > 0;
 
                               return (
@@ -2657,7 +3096,6 @@ return (
                                     }`}
                                 >
                                   <td className="p-3 font-mono font-bold whitespace-nowrap text-slate-900">
-                                    <div>{p.tracking_number?.startsWith("BDR-") ? p.tracking_number : `BDR-${p.tracking_number}`}</div>
                                     <div>{p.tracking_number?.startsWith("BDR-") ? p.tracking_number : `BDR-${p.tracking_number}`}</div>
                                     <div className="text-[10px] font-normal text-slate-400">
                                       {p.axis}
@@ -2680,6 +3118,9 @@ return (
                                         Exp: {p.sender_name}
                                       </span>
                                     )}
+                                    <span className="block text-[10px] text-slate-600">
+                                      Livreur : {getParcelCourierName(p)}
+                                    </span>
                                   </td>
                                   <td className="p-3 text-center whitespace-nowrap">
                                     <StatusBadge
@@ -2691,10 +3132,12 @@ return (
                                       <span
                                         className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${isSiege
                                           ? "bg-blue-50 text-blue-800 border-blue-200"
-                                          : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                          : isDirectVendor
+                                            ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                            : "bg-emerald-50 text-emerald-800 border-emerald-200"
                                           }`}
                                       >
-                                        {isSiege ? "🏢 Siège" : "🛵 Livreur"}
+                                        {isSiege ? "🏢 Quai" : isDirectVendor ? "🏪 Expéditeur" : "🛵 Livreur"}
                                       </span>
                                     </div>
                                   </td>
@@ -2710,6 +3153,20 @@ return (
                                   </td>
                                   <td className="p-3 whitespace-nowrap">
                                     {getPaymentBadge(p.payment_method)}
+                                  </td>
+                                  <td className="p-3 text-[10px] text-slate-600">
+                                    <div>COD : {collectionSourceSummary(
+                                      collectionSplit.courierMerchandise,
+                                      collectionSplit.vendorMerchandise,
+                                      collectionSplit.siegeMerchandise,
+                                    )}</div>
+                                    <div>Frais : {p.frais_prepayes_vendeur
+                                      ? "prépayés par l'expéditeur"
+                                      : collectionSourceSummary(
+                                        collectionSplit.courierFee,
+                                        collectionSplit.vendorFee,
+                                        collectionSplit.siegeFee,
+                                      )}</div>
                                   </td>
                                   <td className="p-3 text-right font-mono tabular-nums whitespace-nowrap text-slate-700">
                                     {formatMGA(p.merchandise_amount)}
@@ -2764,9 +3221,18 @@ return (
                                           (Non exigé)
                                         </span>
                                       </div>
+                                    ) : courierDue <= 0 ? (
+                                      <div className="text-right">
+                                        <span className="font-bold block font-mono text-xs text-indigo-700">
+                                          0&nbsp;Ar
+                                        </span>
+                                        <span className="text-[10px] text-slate-400">
+                                          (Exclu : expéditeur)
+                                        </span>
+                                      </div>
                                     ) : (
                                       <span className="px-2 py-0.5 rounded-md border bg-emerald-50 border-emerald-200 font-mono text-xs font-bold text-emerald-900 tabular-nums">
-                                        {formatMGA(p.total_to_collect)}
+                                        {formatMGA(courierDue)}
                                       </span>
                                     )}
                                   </td>
@@ -2776,7 +3242,7 @@ return (
                           </tbody>
                           <tfoot className="bg-slate-100/90 border-t-2 border-slate-300 font-mono text-xs font-bold text-slate-900">
                             <tr>
-                              <td colSpan={5} className="p-3 text-right uppercase tracking-wider text-slate-600">
+                              <td colSpan={6} className="p-3 text-right uppercase tracking-wider text-slate-600">
                                 Totaux ({visibleParcels.length} colis) :
                               </td>
                               <td className="p-3 text-right tabular-nums">{formatMGA(sumMerch)}</td>
@@ -2825,17 +3291,39 @@ return (
                     <span className="text-[11px] font-bold text-blue-700 uppercase tracking-wider block">
                       Total Encaissé au Siège ({selectedDate})
                     </span>
-                    <span className="text-lg font-black font-mono text-blue-900">
-                      {formatMGA(cashMetrics.totalSiege)}
+                    <span className="text-lg font-black font-mono text-blue-900" data-cy="siege-total-amount">
+                      {formatMGA(filteredSiegeTotal)}
                     </span>
                   </div>
                 </div>
 
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 bg-white p-3 rounded-xl border border-slate-200">
+                  <label htmlFor="sender-siege-filter" className="text-xs font-semibold text-slate-600">
+                    Filtrer par expéditeur
+                  </label>
+                  <select
+                    id="sender-siege-filter"
+                    value={senderFilter}
+                    onChange={(e) => setSenderFilter(e.target.value)}
+                    className="w-full sm:w-auto px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-bold text-slate-700 focus:bg-white focus:outline-none cursor-pointer"
+                    data-cy="sender-siege-filter"
+                  >
+                    <option value="ALL">Tous les expéditeurs</option>
+                    {senderOptions.map((sender) => (
+                      <option key={sender} value={sender}>{sender}</option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Empty State or Content */}
-                {siegeParcels.length === 0 ? (
+                {filteredSiegeParcels.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-400">
                     <Building2 className="w-12 h-12 mx-auto mb-3 text-slate-300" />
-                    <p className="font-semibold text-slate-600">Aucun encaissement au siège pour le {selectedDate}</p>
+                    <p className="font-semibold text-slate-600">
+                      {siegeParcels.length === 0
+                        ? `Aucun encaissement au siège pour le ${selectedDate}`
+                        : "Aucun encaissement au siège pour cet expéditeur"}
+                    </p>
                     <p className="text-xs text-slate-400 mt-1">
                       Tous les colis réglés par virement ou direct au siège apparaissent automatiquement ici.
                     </p>
@@ -2843,9 +3331,10 @@ return (
                 ) : displayMode === "cards" ? (
                   /* VUE CARTES SIÈGE */
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 max-w-full" data-cy="siege-parcels-cards">
-                    {siegeParcels.map((sp) => (
+                    {filteredSiegeParcels.map((sp) => (
                       <div
                         key={sp.id}
+                        data-cy={`siege-parcel-card-${sp.id}`}
                         className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-slate-300 shadow-xs flex flex-col justify-between gap-3"
                       >
                         <div className="space-y-2 border-b border-slate-100 pb-2.5">
@@ -2883,6 +3372,10 @@ return (
                                 Exp: <strong>{sp.sender_name}</strong>
                               </div>
                             )}
+                            <div className="text-[11px] text-slate-600 flex items-center gap-1">
+                              <Truck className="w-3 h-3 shrink-0" />
+                              Livreur : <strong>{getParcelCourierName(sp)}</strong>
+                            </div>
                           </div>
 
                           <div className="space-y-0.5 sm:border-l sm:border-slate-100 sm:pl-3">
@@ -2890,6 +3383,11 @@ return (
                               Règlement
                             </span>
                             <div>{getPaymentBadge(sp.payment_method)}</div>
+                            {sp.payment_reference && (
+                              <div className="text-[10px] text-indigo-700 font-mono font-semibold break-all">
+                                Réf. paiement : {sp.payment_reference}
+                              </div>
+                            )}
                             <div className="text-[11px] text-slate-500 mt-1">
                               Marchandise : <span className="font-mono font-medium">{formatMGA(sp.merchandise_amount)}</span>
                             </div>
@@ -2944,7 +3442,7 @@ return (
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100 text-sm">
-                            {siegeParcels.map((sp) => (
+                            {filteredSiegeParcels.map((sp) => (
                               <tr key={sp.id} className="hover:bg-slate-50/80 transition">
                                 <td className="py-2.5 px-3">
                                   <div className="flex items-center gap-2 flex-wrap mb-1">
@@ -2967,9 +3465,17 @@ return (
                                       Exp: {sp.sender_name}
                                     </div>
                                   )}
+                                  <div className="text-[10px] text-slate-600">
+                                    Livreur : {getParcelCourierName(sp)}
+                                  </div>
                                 </td>
                                 <td className="py-2.5 px-3 whitespace-nowrap">
                                   <div>{getPaymentBadge(sp.payment_method)}</div>
+                                  {sp.payment_reference && (
+                                    <div className="mt-1 whitespace-normal break-all text-[10px] font-mono font-semibold text-indigo-700">
+                                      Réf. paiement : {sp.payment_reference}
+                                    </div>
+                                  )}
                                   <span className="mt-1 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
                                     🏢 Direct Siège
                                   </span>

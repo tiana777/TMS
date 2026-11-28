@@ -5,11 +5,12 @@ Configuration demandée par l'utilisateur :
 - 0 Tournées au départ (vierge)
 - 0 Dettes, litiges, encaissements ou reversements
 - 0 Expéditeurs / Donneurs d'ordre au départ (créés à la volée dès l'arrivée de colis réels ou via CRM)
-- 0 Livreurs dans la Flotte au départ (créés lors du recrutement des vrais livreurs)
-- 7 Utilisateurs staff opérationnel :
-  * 2 Super Admins : admin, directeur
+- 10 livreurs opérationnels dans la flotte, avec un seul compte de connexion LIVREUR
+- 4 comptes de connexion, un par rôle :
+  * 1 Super Admin : admin
   * 1 Superviseur : superviseur
-  * 4 Réceptionnistes de quai : agent1, agent2, agent3, agent4
+  * 1 Réceptionniste : agent1
+  * 1 Livreur : livreur1
 - Préservation du Référentiel Géographique & Partenaires :
   * 9 axes urbains réels et leurs zones / tarifs
   * Gares routières et coopératives partenaires
@@ -147,9 +148,9 @@ def clean_database_for_production():
         print("   ✓ Toutes les séquences (colis, tournées, livreurs, expéditeurs) repartent à 1.")
 
         # ---------------------------------------------------------------------
-        # 4. CONFIGURATION DU STAFF OPÉRATIONNEL DE PRODUCTION (7 COMPTES)
+        # 4. CONFIGURATION DES COMPTES DE CONNEXION DE PRODUCTION (4 COMPTES)
         # ---------------------------------------------------------------------
-        print("\n4. Configuration des 7 comptes du personnel d'exploitation...")
+        print("\n4. Configuration d'un compte de connexion par rôle...")
         
         db.execute(text("ALTER TABLE utilisateurs DROP CONSTRAINT IF EXISTS utilisateurs_role_check;"))
         db.execute(text("""
@@ -179,7 +180,6 @@ def clean_database_for_production():
         db.commit()
 
         production_staff = [
-            # Super Admins
             {
                 "username": "admin",
                 "email": "admin@tmsexpress.mg",
@@ -188,54 +188,17 @@ def clean_database_for_production():
                 "password": "admin123",
             },
             {
-                "username": "directeur",
-                "email": "directeur@tmsexpress.mg",
-                "role": "SUPER_ADMIN",
-                "nom_complet": "Directeur des Opérations",
-                "password": "directeur123",
-            },
-            # Superviseur Quai & Dispatch
-            {
                 "username": "superviseur",
                 "email": "superviseur@tmsexpress.mg",
                 "role": "SUPERVISEUR",
                 "nom_complet": "Chef de Quai Dispatcher",
                 "password": "superviseur123",
             },
-            # 4 Agents de Quai Inbound
             {
                 "username": "agent1",
                 "email": "agent1@tmsexpress.mg",
                 "role": "RECEPTIONNISTE",
                 "nom_complet": "Aina Razafy",
-                "password": "agent123",
-            },
-            {
-                "username": "agent2",
-                "email": "agent2@tmsexpress.mg",
-                "role": "RECEPTIONNISTE",
-                "nom_complet": "Faly Rabe",
-                "password": "agent123",
-            },
-            {
-                "username": "agent3",
-                "email": "agent3@tmsexpress.mg",
-                "role": "RECEPTIONNISTE",
-                "nom_complet": "Hery Andrianina",
-                "password": "agent123",
-            },
-            {
-                "username": "agent4",
-                "email": "agent4@tmsexpress.mg",
-                "role": "RECEPTIONNISTE",
-                "nom_complet": "Voahirana Rasoanaivo",
-                "password": "agent123",
-            },
-            {
-                "username": "agent5",
-                "email": "agent5@tmsexpress.mg",
-                "role": "RECEPTIONNISTE",
-                "nom_complet": "Mamy Rakotomalala",
                 "password": "agent123",
             },
         ]
@@ -334,15 +297,15 @@ def clean_database_for_production():
             },
         ]
 
+        first_courier = production_couriers[0]
         courier_users = [
             {
-                "username": f"livreur{c['id']}",
-                "email": f"livreur{c['id']}@tmsexpress.mg",
+                "username": "livreur1",
+                "email": "livreur1@tmsexpress.mg",
                 "role": "LIVREUR",
-                "nom_complet": c["nom"],
+                "nom_complet": first_courier["nom"],
                 "password": "livreur123",
             }
-            for c in production_couriers
         ]
 
         allowed_usernames = [u["username"] for u in production_staff] + [u["username"] for u in courier_users]
@@ -367,13 +330,13 @@ def clean_database_for_production():
                 user.actif = 1
         db.commit()
 
-        # Supprimer uniquement les comptes tests obsolètes
+        # Conserver uniquement les comptes de production autorisés ci-dessus.
         del_count = db.query(UserORM).filter(~UserORM.username.in_(allowed_usernames)).delete(synchronize_session=False)
         db.commit()
         print(f"   ✓ {len(production_staff)} comptes staff opérationnels synchronisés.")
-        print(f"   ✓ {len(courier_users)} comptes mobiles livreurs synchronisés.")
+        print(f"   ✓ {len(courier_users)} compte(s) mobile(s) livreur synchronisé(s).")
         if del_count > 0:
-            print(f"   ✓ {del_count} comptes obsolètes de test supprimés.")
+            print(f"   ✓ {del_count} comptes hors liste de production supprimés.")
 
         # ---------------------------------------------------------------------
         # 4.B FLOTTE DES LIVREURS OPÉRATIONNELS (TABLE livreurs)
@@ -449,7 +412,7 @@ def clean_database_for_production():
         print(f" • Dettes / Litiges              : 0 Ar")
         print(f" • Flotte Livreurs               : {courier_count} (10 Livreurs opérationnels)")
         print(f" • Expéditeurs Référencés        : {vendor_count} (Créés à l'ingestion / CRM)")
-        print(f" • Utilisateurs & Staff          : {user_count} (Admins, Superviseur, 5 Agents quai, 10 Livreurs)")
+        print(f" • Comptes de connexion          : {user_count} (1 Super Admin, 1 Superviseur, 1 Réceptionniste, 1 Livreur)")
         print(f" • Axes logistiques              : {axis_count} (Urbains & Province)")
         print(f" • Zones & Tarifs référencés     : {zone_count}")
         print(f" • Gares & Partenaires Province  : {partner_count}")
