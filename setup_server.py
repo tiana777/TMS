@@ -220,6 +220,14 @@ def step_4_init_database(py_exe, args, database_url=None):
             candidate_urls.append(auto_url)
 
     connected = False
+
+    def show_database_error(result):
+        """Expose the useful PostgreSQL error while avoiding noisy full logs."""
+        details = (result.stderr or result.stdout or "").strip()
+        if details:
+            print("      Détail :")
+            print("      " + details[-1600:].replace("\n", "\n      "))
+
     for attempt, candidate in enumerate(candidate_urls, start=1):
         print(
             f"   • Tentative PostgreSQL {attempt}/{len(candidate_urls)} "
@@ -258,6 +266,7 @@ def step_4_init_database(py_exe, args, database_url=None):
             connected = True
             break
         print("   ⚠️ Connexion ou initialisation échouée pour cette configuration.")
+        show_database_error(res)
 
     if not connected:
         print("\n   ⚠️ Échec de connexion avec les mots de passe par défaut (root, postgres, admin).")
@@ -297,6 +306,7 @@ def step_4_init_database(py_exe, args, database_url=None):
                     manual_connected = True
                 else:
                     print("   ⚠️ La connexion ou l'initialisation a échoué avec ce mot de passe.")
+                    show_database_error(res)
         except (EOFError, KeyboardInterrupt):
             pass
         return manual_connected
