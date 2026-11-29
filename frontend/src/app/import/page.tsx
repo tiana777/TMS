@@ -70,6 +70,9 @@ export default function ImportPage() {
   const [newSenderPhone, setNewSenderPhone] = useState("");
   const [newSenderAddress, setNewSenderAddress] = useState("");
   const [isCreatingSender, setIsCreatingSender] = useState(false);
+  const isKnownSender = vendors.some(
+    (v) => v.nom.toLowerCase().trim() === customSenderName.trim().toLowerCase()
+  );
 
   // AI Vision states
   const [aiImageBase64, setAiImageBase64] = useState<string | null>(null);
@@ -575,6 +578,15 @@ export default function ImportPage() {
           <datalist id="import-sender-suggestions">
             {vendors.map((v) => <option key={v.id} value={v.nom} />)}
           </datalist>
+          {isSenderSpecified && !isKnownSender && (
+            <button
+              type="button"
+              onClick={() => setIsCreateSenderModalOpen(true)}
+              className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              + Ajouter cet expéditeur
+            </button>
+          )}
         </div>
       </div>
 
