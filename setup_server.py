@@ -81,7 +81,8 @@ def step_1_check_prerequisites():
     py_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     print(f"   • Python  : ✓ Présent (Version {py_ver})")
     if sys.version_info < (3, 10):
-        print("⚠️ Attention : Python 3.10+ est recommandé.")
+        print("❌ Python 3.10+ est requis.")
+        sys.exit(1)
 
     # Dossier logs
     LOGS_DIR.mkdir(exist_ok=True)
@@ -202,7 +203,7 @@ def step_3_setup_backend_venv():
 def step_4_init_database(py_exe, args, database_url=None):
     if args.skip_db:
         print("\n[Étape 4/6] ⏭️ Saut de l'initialisation de la base (--skip-db demandé).")
-        return
+        return True
     print("\n[Étape 4/6] 🗄️ Initialisation et amorçage de la base de données PostgreSQL...")
     clean_script = "backend.app.infrastructure.database.clean_for_production"
     
@@ -249,6 +250,7 @@ def step_4_init_database(py_exe, args, database_url=None):
 
     if not connected:
         print("\n   ⚠️ Échec de connexion avec les mots de passe par défaut (root, postgres, admin).")
+        manual_connected = False
         try:
             pwd_input = input("   Entrez le mot de passe de l'utilisateur 'postgres' : ").strip()
             if pwd_input:
@@ -274,8 +276,12 @@ def step_4_init_database(py_exe, args, database_url=None):
                                     f.write(f"DATABASE_URL={manual_url}\n")
                                 else:
                                     f.write(l)
+                    manual_connected = True
         except (EOFError, KeyboardInterrupt):
             pass
+        return manual_connected
+
+    return True
 
 
 def step_5_build_frontend(args):
@@ -421,7 +427,11 @@ def main():
     step_1_check_prerequisites()
     server_host, database_url = step_2_configure_network_and_env(args)
     py_exe = step_3_setup_backend_venv()
-    step_4_init_database(py_exe, args, database_url=database_url)
+    database_ready = step_4_init_database(py_exe, args, database_url=database_url)
+    if not database_ready:
+        print("\n❌ ERREUR : La base PostgreSQL n'a pas pu être initialisée.")
+        print("   Corrigez PostgreSQL et relancez install.bat.")
+        sys.exit(1)
     step_5_build_frontend(args)
     step_6_setup_pm2(server_host)
     create_desktop_shortcut()
