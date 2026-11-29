@@ -63,6 +63,7 @@ export default function ImportPage() {
   const [importSuccess, setImportSuccess] = useState<any[] | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
+  const isSenderSpecified = customSenderName.trim().length > 0;
 
   // AI Vision states
   const [aiImageBase64, setAiImageBase64] = useState<string | null>(null);
@@ -80,7 +81,6 @@ export default function ImportPage() {
   useEffect(() => {
     fetchVendors().then((data) => {
       setVendors(data);
-      if (data.length > 0) setSelectedVendorId(data[0].id);
     });
     fetchAxes().then((data) => {
       if (Array.isArray(data)) setAxesList(data);
@@ -190,6 +190,7 @@ export default function ImportPage() {
 
   // Traitement Image IA
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isSenderSpecified) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -345,6 +346,10 @@ export default function ImportPage() {
 
   // Traitement universel de fichier Excel (.xlsx, .xls) et texte (.csv, .tsv, .txt)
   const processUploadedFile = (file: File) => {
+    if (!isSenderSpecified) {
+      alert("Veuillez renseigner le nom de l'expéditeur avant de charger un fichier.");
+      return;
+    }
     setFileName(file.name);
     setImportSuccess(null);
 
@@ -375,6 +380,7 @@ export default function ImportPage() {
   // Drag & drop handlers
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
+    if (!isSenderSpecified) return;
     setIsDragging(true);
   };
 
@@ -385,6 +391,7 @@ export default function ImportPage() {
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
+    if (!isSenderSpecified) return;
     const file = e.dataTransfer.files?.[0];
     if (file) {
       processUploadedFile(file);
@@ -454,7 +461,7 @@ export default function ImportPage() {
   const errorRows = parsedRows.filter((r) => r.hasErrors);
 
   const handleConfirmImport = async () => {
-    if (validRows.length === 0) return;
+    if (!isSenderSpecified || validRows.length === 0) return;
 
     setIsImporting(true);
     try {
@@ -508,29 +515,30 @@ export default function ImportPage() {
             <Building2 className="w-4 h-4 text-emerald-600" />
             Expéditeur :
           </div>
-          {vendors.length > 0 ? (
-            <select
-              value={selectedVendorId}
-              onChange={(e) => setSelectedVendorId(Number(e.target.value))}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            >
-              {vendors.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.nom}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              type="text"
-              placeholder="Nom du Donneur d'ordre (ex: Boutique Chic, Cyber Vente...)"
-              value={customSenderName}
-              onChange={(e) => setCustomSenderName(e.target.value)}
-              className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none min-w-[240px]"
-            />
-          )}
+          <input
+            type="text"
+            list="import-sender-suggestions"
+            placeholder="Nom du Donneur d'ordre (ex: Boutique Chic, Cyber Vente...)"
+            value={customSenderName}
+            onChange={(e) => {
+              const value = e.target.value;
+              setCustomSenderName(value);
+              const match = vendors.find((v) => v.nom.toLowerCase() === value.trim().toLowerCase());
+              setSelectedVendorId(match?.id || 0);
+            }}
+            className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none min-w-[240px]"
+          />
+          <datalist id="import-sender-suggestions">
+            {vendors.map((v) => <option key={v.id} value={v.nom} />)}
+          </datalist>
         </div>
       </div>
+
+      {!isSenderSpecified && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
+          Renseignez d&apos;abord l&apos;expéditeur pour activer l&apos;importation.
+        </div>
+      )}
 
       {/* Mode Switcher Tabs */}
       <div className="flex bg-slate-200/60 p-1.5 rounded-2xl max-w-lg border border-slate-300">
@@ -566,7 +574,7 @@ export default function ImportPage() {
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          className={`bg-white p-8 rounded-2xl border-2 border-dashed transition-all text-center space-y-4 ${
+          className={`bg-white p-8 rounded-2xl border-2 border-dashed transition-all text-center space-y-4 ${!isSenderSpecified ? "opacity-40 grayscale pointer-events-none" : ""} ${
             isDragging
               ? "border-emerald-500 bg-emerald-50/30 scale-[1.01]"
               : "border-slate-300 hover:border-emerald-500"
@@ -590,7 +598,7 @@ export default function ImportPage() {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <label className="cursor-pointer px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2">
+          <label className={`cursor-pointer px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 ${!isSenderSpecified ? "pointer-events-none opacity-50" : ""}`}>
               <FileSpreadsheet className="w-4 h-4" />
               Parcourir un Fichier Excel / CSV
               <input
@@ -605,6 +613,7 @@ export default function ImportPage() {
             <button
               type="button"
               onClick={downloadExcelTemplate}
+              disabled={!isSenderSpecified}
               className="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-4 h-4 text-emerald-600" />
@@ -617,7 +626,7 @@ export default function ImportPage() {
       {/* MODE B : RECONNAISSANCE IA VISION */}
       {activeMode === "ai_vision" && (
         <div className="space-y-4">
-          <div className="bg-white p-8 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/20 text-center space-y-4 transition-all">
+          <div className={`bg-white p-8 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/20 text-center space-y-4 transition-all ${!isSenderSpecified ? "opacity-40 grayscale pointer-events-none" : ""}`}>
             <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-xs">
               <Camera className="w-8 h-8" />
             </div>
