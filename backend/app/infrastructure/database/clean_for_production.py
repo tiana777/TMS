@@ -17,6 +17,8 @@ Configuration demandée par l'utilisateur :
   * Paramètres de l'entreprise (mentions légales, NIF, STAT)
 """
 
+import sys
+
 from sqlalchemy import text
 from backend.app.core.config import settings
 from backend.app.infrastructure.database.connection import SessionLocal, engine, ensure_database_exists
@@ -35,6 +37,14 @@ from backend.app.infrastructure.persistence.models import (
 )
 from backend.app.infrastructure.security.auth import hash_password
 from backend.app.infrastructure.database.seed_real_urban_axes import apply_real_axes_migration
+
+
+# Certaines consoles Windows utilisent cp1252 et échouent sur les emojis
+# présents dans les messages de l'installateur. Les remplacer permet au
+# nettoyage de continuer jusqu'à la vraie connexion PostgreSQL.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
 
 
 def clean_database_for_production():
