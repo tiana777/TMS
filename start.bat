@@ -57,7 +57,7 @@ if not errorlevel 1 goto frontend_deja_actif
 :: Rebuild automatique si le build est absent ou plus ancien que le code frontend.
 set "NEEDS_BUILD=0"
 if not exist "frontend\.next\BUILD_ID" set "NEEDS_BUILD=1"
-if "%NEEDS_BUILD%"=="0" for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "$build=(Get-Item 'frontend\.next\BUILD_ID').LastWriteTime; $latest=Get-ChildItem 'frontend' -Recurse -File ^| Where-Object { $_.FullName -notmatch '\\(node_modules|\.next)\\' } ^| Sort-Object LastWriteTime -Descending ^| Select-Object -First 1; if ($latest -and $latest.LastWriteTime -gt $build) { '1' } else { '0' }"`) do set "NEEDS_BUILD=%%a"
+if "%NEEDS_BUILD%"=="0" for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "$build=(Get-Item 'frontend\.next\BUILD_ID').LastWriteTime; $head=Get-Item '.git\HEAD'; $ref=Get-Item '.git\refs\heads\main' -ErrorAction SilentlyContinue; if (($head.LastWriteTime -gt $build) -or ($ref -and $ref.LastWriteTime -gt $build)) { '1' } else { '0' }"`) do set "NEEDS_BUILD=%%a"
 if "%NEEDS_BUILD%"=="0" goto lancer_prod
 echo [INFO] Build de production requis : compilation Next.js en cours...
 cd /d "%~dp0\frontend"
