@@ -1,10 +1,12 @@
 """Unit tests for Priorité 6: Déduction des frais de livraison prépayés au vendeur."""
 
 from unittest.mock import MagicMock
-from backend.app.application.dtos.parcel_dtos import MarkPrepaidDTO
+import pytest
+from backend.app.application.dtos.parcel_dtos import MarkPrepaidDTO, UpdateParcelStatusDTO
 from backend.app.application.dtos.payout_dtos import CreatePayoutDTO
 from backend.app.application.use_cases.parcel_use_cases import ParcelUseCases
 from backend.app.application.use_cases.payout_use_cases import PayoutUseCases
+from backend.app.domain.exceptions import BusinessRuleViolationException
 from backend.app.domain.models.parcel import FluxType, Parcel, PaymentMethod
 from backend.app.domain.models.tour import Tour
 from backend.app.domain.state_machine.parcel_fsm import ParcelStatus
@@ -39,6 +41,16 @@ def _make_parcel(
 
 
 class TestFraisPrepayesVendeur:
+    def test_full_vendor_prepayment_keeps_delivery_fee_for_sender_remittance(self):
+        parcel = _make_parcel(merchandise=50000, fee=4000, status=ParcelStatus.EN_COURS)
+
+        parcel.mark_as_prepaid("ALL_TO_VENDOR", PaymentMethod.MVOLA)
+
+        assert parcel.merchandise_amount.amount == 0
+        assert parcel.delivery_fee.amount == 4000
+        assert parcel.frais_prepayes_vendeur is True
+        assert parcel.total_to_collect.amount == 0
+
     def test_total_to_collect_excludes_fee_when_prepaid_to_vendor(self):
         standard = _make_parcel(merchandise=50000, fee=3000, frais_prepayes_vendeur=False)
         prepaid_fee = _make_parcel(merchandise=50000, fee=3000, frais_prepayes_vendeur=True)
@@ -65,6 +77,109 @@ class TestFraisPrepayesVendeur:
 
         # p1: 50000 (frais déjà payés au vendeur) + p2: 23000 = 73000
         assert theor.amount == 73000
+
+    def test_direct_vendor_cod_only_assigns_delivery_fee_to_courier(self):
+        parcel = _make_parcel(
+            merchandise=50000,
+            fee=3000,
+            status=ParcelStatus.LIVRE_ENCAISSE,
+        )
+        parcel.encaissement_lieu = "DIRECT_VENDEUR"
+        parcel.repartition_vendeur = "COD_SEUL"
+
+        split = parcel.collection_split()
+        tour = Tour(tour_date="2026-11-26", courier_id=1, parcels=[parcel])
+
+        assert split["vendor_merchandise"].amount == 50000
+        assert split["courier_fee"].amount == 3000
+        assert parcel.courier_due_amount.amount == 3000
+        assert tour.calculate_theoretical_total().amount == 3000
+
+    def test_direct_vendor_fee_only_with_prepaid_fee_assigns_only_cod_to_courier(self):
+        parcel = _make_parcel(
+            merchandise=50000,
+            fee=3000,
+            status=ParcelStatus.LIVRE_ENCAISSE,
+            frais_prepayes_vendeur=True,
+        )
+        parcel.encaissement_lieu = "DIRECT_VENDEUR"
+        parcel.repartition_vendeur = "FRAIS_SEUL"
+
+        split = parcel.collection_split()
+
+        assert split["courier_merchandise"].amount == 50000
+        assert split["vendor_fee"].amount == 0
+        assert parcel.courier_due_amount.amount == 50000
+
+    def test_direct_vendor_collects_all_withholds_entire_amount_from_courier_due(self):
+        parcel = _make_parcel(
+            merchandise=50000,
+            fee=3000,
+            status=ParcelStatus.LIVRE_ENCAISSE,
+        )
+        parcel.encaissement_lieu = "DIRECT_VENDEUR"
+        parcel.repartition_vendeur = "TOUT_VENDEUR"
+
+        split = parcel.collection_split()
+
+        assert split["vendor_merchandise"].amount == 50000
+        assert split["vendor_fee"].amount == 3000
+        assert parcel.courier_due_amount.amount == 0
+
+    def test_update_status_persists_server_calculated_direct_vendor_split(self):
+        repo_mock = MagicMock()
+        parcel = _make_parcel(
+            merchandise=50000,
+            fee=3000,
+            status=ParcelStatus.EN_COURS,
+        )
+        repo_mock.get_by_id.return_value = parcel
+        repo_mock.save.side_effect = lambda item: item
+
+        uc = ParcelUseCases(MagicMock())
+        uc.repo = repo_mock
+        uc.record_history = MagicMock()
+        uc._to_response_dto = lambda item, include_history=False: item
+
+        result = uc.update_status(
+            parcel_id=parcel.id,
+            dto=UpdateParcelStatusDTO(
+                status="LIVRE_ENCAISSE",
+                payment_method="ESPECES",
+                encaissement_lieu="DIRECT_VENDEUR",
+                repartition_vendeur="COD_SEUL",
+                montant_encaisse_livreur=3000,
+                montant_encaisse_vendeur=50000,
+            ),
+        )
+
+        assert result.montant_encaisse_livreur.amount == 3000
+        assert result.montant_encaisse_vendeur.amount == 50000
+
+    def test_update_status_rejects_mismatched_direct_vendor_split(self):
+        repo_mock = MagicMock()
+        parcel = _make_parcel(status=ParcelStatus.EN_COURS)
+        repo_mock.get_by_id.return_value = parcel
+        repo_mock.save.side_effect = lambda item: item
+
+        uc = ParcelUseCases(MagicMock())
+        uc.repo = repo_mock
+        uc.record_history = MagicMock()
+
+        with pytest.raises(BusinessRuleViolationException, match="montant attribué au livreur"):
+            uc.update_status(
+                parcel_id=parcel.id,
+                dto=UpdateParcelStatusDTO(
+                    status="LIVRE_ENCAISSE",
+                    payment_method="ESPECES",
+                    encaissement_lieu="DIRECT_VENDEUR",
+                    repartition_vendeur="COD_SEUL",
+                    montant_encaisse_livreur=53000,
+                    montant_encaisse_vendeur=0,
+                ),
+            )
+
+        repo_mock.save.assert_not_called()
 
     def test_update_parcel_contact_can_toggle_frais_prepayes_vendeur(self):
         repo_mock = MagicMock()
@@ -141,3 +256,86 @@ class TestFraisPrepayesVendeur:
         assert pending[0].total_delivery_fees == 3000
         assert pending[0].net_payable == 47000
         assert pending[0].eligible_parcels[0].frais_prepayes_vendeur is True
+
+    def test_pending_payout_includes_fully_prepaid_delivery_fee_as_sender_debt(self):
+        p_orm = MagicMock()
+        p_orm.id = 2
+        p_orm.vendeur_id = 10
+        p_orm.numero_bordereau = "TRK-002"
+        p_orm.client_nom = "Client Test"
+        p_orm.montant_marchandise = 0.0
+        p_orm.frais_livraison = 4000.0
+        p_orm.statut = "LIVRE"
+        p_orm.statut_reversement = "NON_REVERSE"
+        p_orm.date_reception = "2026-11-26"
+        p_orm.frais_prepayes_vendeur = True
+
+        vendor_orm = MagicMock()
+        vendor_orm.id = 10
+        vendor_orm.nom = "Boutique Test"
+        vendor_orm.type_expediteur = "CYBERMARCHAND"
+        vendor_orm.telephone = "0340000000"
+        vendor_orm.adresse = "Analakely"
+
+        session = MagicMock()
+        parcel_query = MagicMock()
+        parcel_query.filter.return_value = parcel_query
+        parcel_query.all.return_value = [p_orm]
+        vendor_query = MagicMock()
+        vendor_query.filter.return_value = vendor_query
+        vendor_query.all.return_value = [vendor_orm]
+        session.query.side_effect = lambda model: (
+            parcel_query if "ParcelORM" in model.__name__ else vendor_query
+        )
+
+        pending = PayoutUseCases(session).get_pending_payouts(vendor_id=10)
+
+        assert len(pending) == 1
+        assert pending[0].total_delivery_fees == 4000
+        assert pending[0].net_payable == -4000
+
+        future_cod_parcel = MagicMock()
+        future_cod_parcel.id = 3
+        future_cod_parcel.vendeur_id = 10
+        future_cod_parcel.numero_bordereau = "TRK-003"
+        future_cod_parcel.client_nom = "Autre Client"
+        future_cod_parcel.montant_marchandise = 10000.0
+        future_cod_parcel.frais_livraison = 2000.0
+        future_cod_parcel.statut = "CLOTURE_CAISSE"
+        future_cod_parcel.statut_reversement = "NON_REVERSE"
+        future_cod_parcel.date_reception = "2026-11-27"
+        future_cod_parcel.frais_prepayes_vendeur = False
+        parcel_query.all.return_value = [p_orm, future_cod_parcel]
+
+        pending_with_future_cod = PayoutUseCases(session).get_pending_payouts(vendor_id=10)
+
+        assert pending_with_future_cod[0].net_payable == 4000
+
+    def test_negative_payout_keeps_sender_fees_pending(self):
+        parcel_orm = MagicMock()
+        parcel_orm.id = 2
+        parcel_orm.vendeur_id = 10
+        parcel_orm.numero_bordereau = "TRK-002"
+        parcel_orm.montant_marchandise = 0.0
+        parcel_orm.frais_livraison = 4000.0
+        parcel_orm.statut_reversement = "NON_REVERSE"
+
+        vendor_orm = MagicMock()
+        vendor_orm.id = 10
+
+        session = MagicMock()
+        vendor_query = MagicMock()
+        vendor_query.filter.return_value.first.return_value = vendor_orm
+        parcel_query = MagicMock()
+        parcel_query.filter.return_value.all.return_value = [parcel_orm]
+        session.query.side_effect = lambda model: (
+            parcel_query if "ParcelORM" in model.__name__ else vendor_query
+        )
+
+        with pytest.raises(BusinessRuleViolationException, match="compensés par un prochain reversement"):
+            PayoutUseCases(session).create_payout(
+                CreatePayoutDTO(vendor_id=10, parcel_ids=[2]),
+            )
+
+        session.add.assert_not_called()
+        session.commit.assert_not_called()

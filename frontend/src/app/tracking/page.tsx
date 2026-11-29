@@ -45,6 +45,7 @@ import {
   UpdateParcelStatusPayload,
 } from "../../lib/api";
 import { UserItem } from "../../types";
+import { calculateParcelCollectionSplit } from "@/lib/cashSettlement";
 import {
   detectMalagasyPhone,
   cleanMalagasyPhone,
@@ -123,6 +124,9 @@ interface Parcel {
   observation?: string;
   encaissement_lieu?: string;
   frais_prepayes_vendeur?: boolean;
+  repartition_vendeur?: string | null;
+  montant_encaisse_livreur?: number | null;
+  montant_encaisse_vendeur?: number | null;
 }
 
 interface Tour {
@@ -169,7 +173,7 @@ export default function TrackingPage() {
   const [editDeliveryFee, setEditDeliveryFee] = useState<number>(0);
 
   // Prepaid states (Paiement direct en ligne / Siège)
-  const [prepaidType, setPrepaidType] = useState<"ALL" | "MERCHANDISE_ONLY" | "DELIVERY_FEE_ONLY">("ALL");
+  const [prepaidType, setPrepaidType] = useState<"ALL" | "ALL_TO_VENDOR" | "MERCHANDISE_ONLY">("ALL");
   const [prepaidPaymentMethod, setPrepaidPaymentMethod] = useState<string>("MVOLA");
   const [prepaidReference, setPrepaidReference] = useState<string>("");
 
@@ -573,7 +577,11 @@ export default function TrackingPage() {
     setPartialMerchandiseAmount(parcel.merchandise_amount || 0);
     setPartialReturnNotes("");
     setEncaissementLieu((parcel.encaissement_lieu as any) || "LIVREUR");
-    setRepartitionVendeur("COD_SEUL");
+    setRepartitionVendeur(
+      parcel.repartition_vendeur === "FRAIS_SEUL" || parcel.repartition_vendeur === "TOUT_VENDEUR"
+        ? parcel.repartition_vendeur
+        : "COD_SEUL"
+    );
     setEditDeliveryAddress(parcel.delivery_address || "");
     setEditDeliveryFee(parcel.delivery_fee || 0);
   };
@@ -737,6 +745,9 @@ export default function TrackingPage() {
           if (partialMerchandiseAmount <= 0) {
             throw new Error("Veuillez saisir le montant réel de la marchandise achetée.");
           }
+          if (partialMerchandiseAmount > targetParcel.merchandise_amount) {
+            throw new Error("Le montant partiel ne peut pas dépasser le COD initial.");
+          }
           const returnNote = partialReturnNotes.trim()
             ? `Vente partielle (${partialMerchandiseAmount.toLocaleString("fr-FR")} Ar) - Reste retourné : ${partialReturnNotes.trim()}`
             : `Vente partielle (${partialMerchandiseAmount.toLocaleString("fr-FR")} Ar au lieu de ${targetParcel.merchandise_amount.toLocaleString("fr-FR")} Ar) - Articles non retenus retournés au Hub`;
@@ -752,8 +763,26 @@ export default function TrackingPage() {
         }
 
         payload.status = targetParcel.status === "LIVRE" || targetParcel.status === "SOUS_TRAITE" ? "ENCAISSE" : "LIVRE_ENCAISSE";
-        payload.payment_method = "ESPECES";
+        payload.payment_method = selectedPaymentMethod;
         payload.encaissement_lieu = encaissementLieu;
+        if (encaissementLieu === "DIRECT_VENDEUR") {
+          payload.repartition_vendeur = repartitionVendeur;
+        }
+        const collectionSplit = calculateParcelCollectionSplit(
+          {
+            ...targetParcel,
+            merchandise_amount: isPartialDelivery
+              ? partialMerchandiseAmount
+              : targetParcel.merchandise_amount,
+            encaissement_lieu: encaissementLieu,
+            repartition_vendeur: repartitionVendeur,
+          },
+          isPartialDelivery ? partialMerchandiseAmount : targetParcel.merchandise_amount,
+        );
+        payload.montant_encaisse_livreur =
+          collectionSplit.courierMerchandise + collectionSplit.courierFee;
+        payload.montant_encaisse_vendeur =
+          collectionSplit.vendorMerchandise + collectionSplit.vendorFee;
       } else if (activeModal === "MARK_DELIVERED") {
         payload.status = "LIVRE";
       } else if (activeModal === "RESCHEDULE") {
@@ -779,6 +808,9 @@ export default function TrackingPage() {
         payload.driver_contact = driverContact.trim() || undefined;
         payload.vehicle_plate = vehiclePlate.trim() || undefined;
         payload.encaissement_lieu = encaissementLieu;
+        if (encaissementLieu === "DIRECT_VENDEUR") {
+          payload.repartition_vendeur = repartitionVendeur;
+        }
         if (!payload.partner_reference) {
           throw new Error("Le numéro de récépissé officiel de la coopérative est obligatoire.");
         }
@@ -811,6 +843,9 @@ export default function TrackingPage() {
                 driver_contact: payload.driver_contact,
                 vehicle_plate: payload.vehicle_plate,
                 encaissement_lieu: payload.encaissement_lieu || p.encaissement_lieu,
+                repartition_vendeur: payload.repartition_vendeur || p.repartition_vendeur,
+                montant_encaisse_livreur: payload.montant_encaisse_livreur,
+                montant_encaisse_vendeur: payload.montant_encaisse_vendeur,
                 merchandise_amount:
                   activeModal === "DELIVER" && isPartialDelivery
                     ? partialMerchandiseAmount
@@ -1665,16 +1700,24 @@ export default function TrackingPage() {
                       >
                         {parcel.flux_type}
                       </span>
-                      {(parcel.flux_type === "PROVINCE" || parcel.status === "SOUS_TRAITE") && (
+                      {(parcel.flux_type === "PROVINCE" ||
+                        parcel.status === "SOUS_TRAITE" ||
+                        parcel.encaissement_lieu === "DIRECT_VENDEUR") && (
                         <span
                           data-cy={`encaissement-lieu-badge-${parcel.id}`}
                           className={`px-2 py-0.5 text-[11px] font-bold rounded border inline-flex items-center gap-1 ${
                             parcel.encaissement_lieu === "SIEGE"
                               ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200"
                           }`}
                         >
-                          {parcel.encaissement_lieu === "SIEGE" ? "🏢 COD Siège" : "🛵 COD Livreur"}
+                          {parcel.encaissement_lieu === "SIEGE"
+                            ? "🏢 COD Quai"
+                            : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                              ? `🏪 COD Expéditeur (${parcel.repartition_vendeur || "COD_SEUL"})`
+                              : "🛵 COD Livreur"}
                         </span>
                       )}
                       {parcel.courier_id && (
@@ -1826,7 +1869,11 @@ export default function TrackingPage() {
                               ? "bg-blue-100 text-blue-900 border-blue-300"
                               : "bg-emerald-100 text-emerald-900 border-emerald-300"
                           }`}>
-                            {parcel.encaissement_lieu === "SIEGE" ? "🏢 COD au Siège" : "🛵 COD Livreur"}
+                            {parcel.encaissement_lieu === "SIEGE"
+                              ? "🏢 COD au Quai"
+                              : parcel.encaissement_lieu === "DIRECT_VENDEUR"
+                                ? `🏪 COD Expéditeur (${parcel.repartition_vendeur || "COD_SEUL"})`
+                                : "🛵 COD Livreur"}
                           </span>
                         </span>
                       )}
@@ -2056,7 +2103,7 @@ export default function TrackingPage() {
           data-cy="modal-mark-delivered"
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-teal-100 text-teal-700 rounded-xl">
                 <CheckCircle2 className="w-6 h-6" />
@@ -2137,7 +2184,7 @@ export default function TrackingPage() {
           data-cy="modal-prepaid"
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in"
         >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-5xl w-full grid grid-cols-1 md:grid-cols-2 gap-4 p-6 shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-indigo-100 text-indigo-700 rounded-xl">
                 <CreditCard className="w-6 h-6" />
@@ -2151,7 +2198,7 @@ export default function TrackingPage() {
             </div>
 
             {/* Current Financial Summary */}
-            <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1">
+            <div className="md:col-start-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-slate-500">Montant COD Initial :</span>
                 <span className="font-black text-slate-900">
@@ -2164,7 +2211,7 @@ export default function TrackingPage() {
             </div>
 
             {/* Prepayment Option Selector */}
-            <div className="space-y-2">
+            <div className="md:col-start-1 space-y-2">
               <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
                 Portée du Règlement Anticipé
               </label>
@@ -2209,27 +2256,28 @@ export default function TrackingPage() {
 
                 <button
                   type="button"
-                  data-cy="btn-prepaid-delivery-fee-only"
-                  onClick={() => setPrepaidType("DELIVERY_FEE_ONLY")}
+                  data-cy="btn-prepaid-all-vendor"
+                  onClick={() => setPrepaidType("ALL_TO_VENDOR")}
                   className={`p-3 text-xs font-bold rounded-xl border transition text-left flex items-start gap-2.5 ${
-                    prepaidType === "DELIVERY_FEE_ONLY"
+                    prepaidType === "ALL_TO_VENDOR"
                       ? "bg-amber-50 border-amber-500 text-amber-900 ring-2 ring-amber-500/20"
                       : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${prepaidType === "DELIVERY_FEE_ONLY" ? "text-amber-600" : "text-slate-400"}`} />
+                  <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${prepaidType === "ALL_TO_VENDOR" ? "text-amber-600" : "text-slate-400"}`} />
                   <div>
-                    <p className="font-black">Frais de Livraison Payés au Vendeur ({targetParcel.merchandise_amount?.toLocaleString()} Ar restants)</p>
+                    <p className="font-black">Tout payé au cybermarchand (0 Ar restant)</p>
                     <p className="text-[11px] font-normal text-slate-500">
-                      Le client a déjà réglé les frais de port à l&apos;expéditeur. Le livreur n&apos;encaisse que la marchandise ; les frais seront déduits au reversement.
+                      Le client a tout payé au cybermarchand. Le livreur ne perçoit rien; les frais TMS seront récupérés auprès de l'expéditeur au reversement.
                     </p>
                   </div>
                 </button>
+
               </div>
             </div>
 
             {/* Payment Channel */}
-            <div className="space-y-2">
+            <div className="md:col-start-2 space-y-2">
               <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
                 Canal de Paiement Utilisé
               </label>
@@ -2259,7 +2307,7 @@ export default function TrackingPage() {
             </div>
 
             {/* Transaction Reference */}
-            <div className="space-y-1.5">
+            <div className="md:col-start-1 space-y-1.5">
               <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
                 Référence Transaction / Reçu (Optionnel)
               </label>
@@ -2274,7 +2322,7 @@ export default function TrackingPage() {
             </div>
 
             {/* Notice */}
-            <div className="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200 text-xs text-indigo-950 space-y-1">
+            <div className="md:col-start-2 p-3 bg-indigo-50/70 rounded-xl border border-indigo-200 text-xs text-indigo-950 space-y-1">
               <p className="font-bold flex items-center gap-1.5">
                 💡 Décharge financière du livreur protégée :
               </p>
@@ -2283,7 +2331,7 @@ export default function TrackingPage() {
               </p>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+            <div className="md:col-span-2 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={closeModal}
@@ -2312,7 +2360,7 @@ export default function TrackingPage() {
           data-cy="modal-deliver"
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-emerald-100 text-emerald-700 rounded-xl">
                 <CheckCircle2 className="w-6 h-6" />
@@ -2335,14 +2383,14 @@ export default function TrackingPage() {
               </p>
               <p className="text-3xl font-black text-emerald-600">
                 {isPartialDelivery
-                  ? (partialMerchandiseAmount + (targetParcel.delivery_fee || 0)).toLocaleString("fr-FR")
+                  ? (partialMerchandiseAmount + (targetParcel.frais_prepayes_vendeur ? 0 : targetParcel.delivery_fee || 0)).toLocaleString("fr-FR")
                   : targetParcel.total_to_collect?.toLocaleString("fr-FR")}{" "}
                 Ar
               </p>
               <p className="text-[11px] text-slate-500">
                 {isPartialDelivery
-                  ? `(Marchandise achetée : ${partialMerchandiseAmount.toLocaleString("fr-FR")} Ar + Frais livraison : ${targetParcel.delivery_fee?.toLocaleString("fr-FR")} Ar)`
-                  : `(Marchandise COD : ${targetParcel.merchandise_amount?.toLocaleString("fr-FR")} Ar + Livraison : ${targetParcel.delivery_fee?.toLocaleString("fr-FR")} Ar)`}
+                  ? `(Marchandise achetée : ${partialMerchandiseAmount.toLocaleString("fr-FR")} Ar + Frais à percevoir : ${(targetParcel.frais_prepayes_vendeur ? 0 : targetParcel.delivery_fee || 0).toLocaleString("fr-FR")} Ar)`
+                  : `(Marchandise COD : ${targetParcel.merchandise_amount?.toLocaleString("fr-FR")} Ar + Frais à percevoir : ${(targetParcel.frais_prepayes_vendeur ? 0 : targetParcel.delivery_fee || 0).toLocaleString("fr-FR")} Ar)`}
               </p>
             </div>
 
@@ -2386,9 +2434,9 @@ export default function TrackingPage() {
                     />
                     <div className="flex items-center justify-between text-[11px] text-slate-600 mt-1">
                       <span>Marchandise : <strong>{partialMerchandiseAmount.toLocaleString("fr-FR")} Ar</strong></span>
-                      <span>+ Frais port : <strong>{targetParcel.delivery_fee?.toLocaleString("fr-FR")} Ar</strong></span>
+                      <span>+ Frais à percevoir : <strong>{(targetParcel.frais_prepayes_vendeur ? 0 : targetParcel.delivery_fee || 0).toLocaleString("fr-FR")} Ar</strong></span>
                       <span className="text-blue-900 font-black">
-                        = Total Perçu : {(partialMerchandiseAmount + (targetParcel.delivery_fee || 0)).toLocaleString("fr-FR")} Ar
+                        = Total Perçu : {(partialMerchandiseAmount + (targetParcel.frais_prepayes_vendeur ? 0 : targetParcel.delivery_fee || 0)).toLocaleString("fr-FR")} Ar
                       </span>
                     </div>
                   </div>
@@ -2416,11 +2464,12 @@ export default function TrackingPage() {
             {targetParcel.total_to_collect > 0 && (
               <div className="p-3 bg-purple-50/70 border border-purple-200 rounded-xl space-y-1.5">
                 <label className="text-xs font-bold text-purple-950 block uppercase tracking-wider">
-                  Lieu d'Encaissement des Fonds (Siège vs Livreur)
+                  Qui encaisse les fonds ?
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
+                    data-cy="collection-location-siege"
                     onClick={() => setEncaissementLieu("SIEGE")}
                     className={`p-2 text-xs font-bold rounded-lg border transition text-left cursor-pointer ${
                       encaissementLieu === "SIEGE"
@@ -2428,10 +2477,23 @@ export default function TrackingPage() {
                         : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    🏢 Au Siège (Caisse)
+                    🏢 Au Quai
                   </button>
                   <button
                     type="button"
+                    data-cy="collection-location-vendor"
+                    onClick={() => setEncaissementLieu("DIRECT_VENDEUR")}
+                    className={`p-2 text-xs font-bold rounded-lg border transition text-left cursor-pointer ${
+                      encaissementLieu === "DIRECT_VENDEUR"
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    🏪 Par l'expéditeur
+                  </button>
+                  <button
+                    type="button"
+                    data-cy="collection-location-courier"
                     onClick={() => setEncaissementLieu("LIVREUR")}
                     className={`p-2 text-xs font-bold rounded-lg border transition text-left cursor-pointer ${
                       encaissementLieu === "LIVREUR"
@@ -2442,6 +2504,50 @@ export default function TrackingPage() {
                     🛵 Par le Livreur
                   </button>
                 </div>
+                {encaissementLieu === "DIRECT_VENDEUR" && (
+                  <div className="mt-2 space-y-1.5" data-cy="vendor-collection-split">
+                    <label className="text-[10px] font-bold text-indigo-900 block uppercase tracking-wider">
+                      Répartition COD / frais
+                    </label>
+                    {[
+                      {
+                        value: "COD_SEUL",
+                        title: "Expéditeur encaisse le COD",
+                        detail: "Le livreur remet les frais au quai.",
+                      },
+                      {
+                        value: "FRAIS_SEUL",
+                        title: "Expéditeur encaisse les frais",
+                        detail: "Le livreur remet le COD au quai.",
+                      },
+                      {
+                        value: "TOUT_VENDEUR",
+                        title: "Expéditeur encaisse tout",
+                        detail: "Aucun montant à remettre par le livreur.",
+                      },
+                    ].map((split) => (
+                      <button
+                        key={split.value}
+                        type="button"
+                        data-cy={`vendor-split-${split.value.toLowerCase()}`}
+                        onClick={() => setRepartitionVendeur(split.value as typeof repartitionVendeur)}
+                        className={`w-full px-2.5 py-2 rounded-lg border text-left transition ${
+                          repartitionVendeur === split.value
+                            ? "bg-indigo-100 border-indigo-400 text-indigo-950"
+                            : "bg-white border-indigo-100 text-slate-700 hover:bg-indigo-50"
+                        }`}
+                      >
+                        <span className="block text-[11px] font-bold">{split.title}</span>
+                        <span className="block text-[10px]">{split.detail}</span>
+                      </button>
+                    ))}
+                    {targetParcel.frais_prepayes_vendeur && (
+                      <p className="text-[10px] text-amber-800">
+                        Les frais étant déjà payés à l'expéditeur, ils ne sont pas réclamés une seconde fois.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2449,7 +2555,7 @@ export default function TrackingPage() {
               <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
                 Mode de Règlement Utilisé (Obligatoire)
               </label>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {[
                   { id: "ESPECES", label: "💵 Espèces Physiques" },
                   { id: "MVOLA", label: "📱 Telma MVola" },
@@ -3103,7 +3209,7 @@ export default function TrackingPage() {
           data-cy="modal-outsource"
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-purple-100 text-purple-700 rounded-xl">
                 <Building2 className="w-6 h-6" />
@@ -3196,7 +3302,7 @@ export default function TrackingPage() {
                 <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider mb-1">
                   Lieu de Récupération du COD Province
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     data-cy="outsource-encaissement-siege"
@@ -3210,6 +3316,21 @@ export default function TrackingPage() {
                     🏢 Au Siège (Caisse)
                     <span className="block text-[10px] font-normal text-slate-500 mt-0.5">
                       Paiement direct au Siège / Virement
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-cy="outsource-encaissement-vendeur"
+                    onClick={() => setEncaissementLieu("DIRECT_VENDEUR")}
+                    className={`p-2.5 rounded-xl border text-xs font-bold text-left transition cursor-pointer ${
+                      encaissementLieu === "DIRECT_VENDEUR"
+                        ? "bg-indigo-50 border-indigo-500 text-indigo-800 ring-2 ring-indigo-500/20"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    🏪 Par l'expéditeur
+                    <span className="block text-[10px] font-normal text-slate-500 mt-0.5">
+                      Répartition COD / frais définie ci-dessous
                     </span>
                   </button>
                   <button
@@ -3228,12 +3349,34 @@ export default function TrackingPage() {
                     </span>
                   </button>
                 </div>
+                {encaissementLieu === "DIRECT_VENDEUR" && (
+                  <div className="mt-2 space-y-1.5" data-cy="outsource-vendor-collection-split">
+                    {[
+                      { value: "COD_SEUL", title: "Expéditeur encaisse le COD" },
+                      { value: "FRAIS_SEUL", title: "Expéditeur encaisse les frais" },
+                      { value: "TOUT_VENDEUR", title: "Expéditeur encaisse tout" },
+                    ].map((split) => (
+                      <button
+                        key={split.value}
+                        type="button"
+                        onClick={() => setRepartitionVendeur(split.value as typeof repartitionVendeur)}
+                        className={`w-full px-2.5 py-2 rounded-lg border text-left text-[11px] font-bold transition ${
+                          repartitionVendeur === split.value
+                            ? "bg-indigo-100 border-indigo-400 text-indigo-950"
+                            : "bg-white border-indigo-100 text-slate-700 hover:bg-indigo-50"
+                        }`}
+                      >
+                        {split.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="bg-purple-50/80 p-3 rounded-xl border border-purple-200 text-purple-900 text-[11px] leading-relaxed">
                 <strong>💡 Preuves d'Embarquement Province :</strong> Le numéro de récépissé, l'immatriculation du
                 taxi-brousse et le contact du chauffeur constituent la preuve formelle transmise au client destinataire.
-                Si le colis comporte un COD, ce dernier effectue alors son transfert Mobile Money vers TMS Express.
+                Le lieu d'encaissement sélectionné détermine ensuite la part COD / frais à remettre au quai.
               </div>
             </div>
 

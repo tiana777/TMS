@@ -17,6 +17,9 @@ from backend.app.infrastructure.persistence.models import (
     CashCollectionORM,
     PerformanceEvaluationORM,
 )
+from backend.app.infrastructure.database.seed_cash_journal_test_data import (
+    seed_cash_journal_test_parcels,
+)
 
 def reseed():
     db = SessionLocal()
@@ -614,9 +617,11 @@ def reseed():
 
         # Mettre à jour le montant théorique de la tournée active (colis 2 et 3)
         tour_active.total_theorique_caisse = 85000.0 + 3000.0 + 30000.0 + 4000.0
+        seed_cash_journal_test_parcels(db)
         db.commit()
 
         print(f"\n Succès : {inserted_count} colis de test réalistes créés avec succès !")
+        print("  - Historique siège : 2 colis de test, total encaissé 47 000 Ar")
         print("  - Flux COD : 6 colis (EN_DEPOT, ASSIGNE, EN_COURS, LIVRE_ENCAISSE, REPORTE)")
         print("  - Flux SIMPLE : 2 colis (EN_DEPOT, LIVRE)")
         print("  - Flux PROVINCE : 4 colis (EN_DEPOT, ASSIGNE, SOUS_TRAITE, LIVRE_ENCAISSE)")

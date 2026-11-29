@@ -435,6 +435,33 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.wait(3000);
   });
 
+  it("répartit le COD direct expéditeur et ne réclame au livreur que les frais", () => {
+    cy.visit("/tracking");
+    cy.wait(["@getParcels", "@getTours", "@getCouriers"]);
+    cy.get('[data-cy="tour-selector"]').select("1");
+    cy.get('[data-cy="btn-start-tour"]').click();
+    cy.wait("@startTour");
+
+    cy.get('[data-cy="btn-deliver-301"]').click();
+    cy.get('[data-cy="modal-deliver"]').within(() => {
+      cy.get('[data-cy="collection-location-vendor"]').click();
+      cy.get('[data-cy="vendor-split-cod_seul"]').click();
+      cy.get('[data-cy="payment-method-mvola"]').click();
+      cy.get('[data-cy="btn-confirm-deliver"]').click();
+    });
+
+    cy.wait("@deliverParcel").its("request.body").should((body) => {
+      expect(body.encaissement_lieu).to.equal("DIRECT_VENDEUR");
+      expect(body.repartition_vendeur).to.equal("COD_SEUL");
+      expect(body.montant_encaisse_livreur).to.equal(5000);
+      expect(body.montant_encaisse_vendeur).to.equal(45000);
+      expect(body.payment_method).to.equal("MVOLA");
+    });
+    cy.get('[data-cy="encaissement-lieu-badge-301"]')
+      .should("be.visible")
+      .and("contain", "COD Expéditeur");
+  });
+
   it("Test 3: Écran 05 Pointage - Signalement de Report avec Date et Motif Circonstancié (REPORTE)", () => {
     cy.visit("/tracking");
     cy.wait(["@getParcels", "@getTours", "@getCouriers"]);
@@ -716,7 +743,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.wait(3000);
   });
 
-  it("Test 10: Écran 05 - Neutralisation du COD en cours de livraison (Paiement anticipé au siège) puis remise physique à 0 Ar", () => {
+  it("Test 10: Écran 05 - Paiement intégral au cybermarchand et remise physique à 0 Ar", () => {
     cy.visit("/tracking");
     cy.wait(["@getParcels", "@getTours", "@getCouriers"]);
 
@@ -727,14 +754,14 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.get('[data-cy="modal-prepaid"]').should("be.visible");
     cy.get('[data-cy="modal-prepaid"]').within(() => {
       cy.contains("Règlement Anticipé Reçu").should("be.visible");
-      cy.get('[data-cy="btn-prepaid-all"]').should("be.visible").click();
+      cy.get('[data-cy="btn-prepaid-all-vendor"]').should("contain", "0 Ar restant").click();
       cy.get('[data-cy="prepaid-channel-mvola"]').click();
       cy.get('[data-cy="prepaid-reference-input"]').type("REF-MVOLA-7788");
       cy.get('[data-cy="btn-confirm-prepaid"]').click();
     });
 
     cy.wait("@prepayParcel301").its("request.body").should((body) => {
-      expect(body.prepaid_type).to.equal("ALL");
+      expect(body.prepaid_type).to.equal("ALL_TO_VENDOR");
       expect(body.payment_method).to.equal("MVOLA");
       expect(body.payment_reference).to.equal("REF-MVOLA-7788");
     });
@@ -769,5 +796,21 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la clôture de livraison physique à 0 Ar
     cy.wait(3000);
+  });
+
+  it("affiche la modale de paiement anticipé sur deux colonnes sans débordement", () => {
+    cy.viewport(1536, 768);
+    cy.visit("/tracking");
+    cy.wait(["@getParcels", "@getTours", "@getCouriers"]);
+
+    cy.get('[data-cy="btn-prepaid-301"]').click();
+    cy.get('[data-cy="modal-prepaid"] > div').should(($panel) => {
+      const bounds = $panel[0].getBoundingClientRect();
+      expect(bounds.top).to.be.at.least(0);
+      expect(bounds.bottom).to.be.at.most(768);
+      expect($panel[0].scrollHeight).to.be.at.most($panel[0].clientHeight);
+    });
+    cy.get('[data-cy="btn-prepaid-delivery-fee-only"]').should("not.exist");
+    cy.get('[data-cy="btn-confirm-prepaid"]').should("be.visible");
   });
 });

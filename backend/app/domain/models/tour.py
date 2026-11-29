@@ -36,12 +36,7 @@ class Tour:
     created_at: Optional[datetime] = None
 
     def calculate_theoretical_total(self) -> Money:
-        """Calculates theoretical total due by summing all delivered parcels in tour:
-        Total = sum(merchandise_amount + delivery_fee) for all parcels with status LIVRE, ENCAISSE, LIVRE_ENCAISSE
-        (CDC section 13.1).
-        Si le COD est récupéré au siège (encaissement_lieu == 'SIEGE'), le coursier n'encaisse pas ce montant :
-        il est donc exclu du total théorique dû par le livreur lors de la décharge.
-        """
+        """Sum only the delivered amounts allocated to the courier for the dock remittance."""
         total = Money.zero()
         for p in self.parcels:
             if p.status in [
@@ -51,9 +46,7 @@ class Tour:
                 ParcelStatus.CLOTURE_CAISSE,
                 ParcelStatus.SOUS_TRAITE,
             ]:
-                if getattr(p, "encaissement_lieu", "LIVREUR") == "SIEGE":
-                    continue
-                total += p.total_to_collect
+                total += p.courier_due_amount
         self.theoretical_total = total
         return total
 

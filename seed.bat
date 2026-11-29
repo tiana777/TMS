@@ -28,6 +28,7 @@ REM 2. Execution directe si un argument est fourni
 if /i "%~1"=="all" goto seed_all
 if /i "%~1"=="base" goto seed_base
 if /i "%~1"=="parcels" goto seed_parcels
+if /i "%~1"=="siege" goto seed_siege
 
 :menu
 cls
@@ -40,25 +41,30 @@ echo.
 echo  [1] Jeu de test complet et realiste (RECOMMANDE)
 echo      - Vide les anciennes donnees operationnelles
 echo      - 37 colis reels multi-flux (COD, Province, Simple, SAV, B2B)
+echo      - 2 encaissements de test au siege (47 000 Ar)
 echo      - 4 livreurs de quai, 3 profils d'expediteurs reels, tournees du jour
 echo.
 echo  [2] Donnees de reference de base (Master Data)
 echo      - Initialise les tables, utilisateurs Hub, axes officiels et zones
 echo.
-echo  [3] Reinjection ciblee des colis de test
+echo  [3] Historique des encaissements au siege (non destructif)
+echo      - Ajoute ou actualise 2 colis de test, sans supprimer les donnees
+echo.
+echo  [4] Reinjection ciblee des colis de test
 echo      - Nettoie et reinjecte uniquement les colis pour le pointage
 echo.
-echo  [4] Quitter
+echo  [5] Quitter
 echo.
 echo =======================================================================
 set "CHOIX="
-set /p "CHOIX=Votre choix [1, 2, 3 ou 4] (par defaut: 1) : "
+set /p "CHOIX=Votre choix [1, 2, 3, 4 ou 5] (par defaut: 1) : "
 
 if "%CHOIX%"=="" set "CHOIX=1"
 if "%CHOIX%"=="1" goto seed_all
 if "%CHOIX%"=="2" goto seed_base
-if "%CHOIX%"=="3" goto seed_parcels
-if "%CHOIX%"=="4" goto fin
+if "%CHOIX%"=="3" goto seed_siege
+if "%CHOIX%"=="4" goto seed_parcels
+if "%CHOIX%"=="5" goto fin
 
 echo.
 echo [ATTENTION] Choix invalide. Veuillez reessayer.
@@ -87,6 +93,14 @@ echo =======================================================================
 echo [LANCEMENT] Reinjection ciblee des colis de test...
 echo =======================================================================
 "%PYTHON_EXE%" "backend/app/infrastructure/database/reseed_all_test_parcels.py"
+goto resultat
+
+:seed_siege
+echo.
+echo =======================================================================
+echo [LANCEMENT] Injection non destructive des encaissements test au siege...
+echo =======================================================================
+"%PYTHON_EXE%" "backend/app/infrastructure/database/seed_cash_journal_test_data.py"
 goto resultat
 
 :resultat

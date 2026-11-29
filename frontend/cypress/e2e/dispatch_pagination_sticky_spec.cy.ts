@@ -7,7 +7,7 @@ describe("Écran 03 - Dispatching : Sticky Controls, Overflow Hidden et Paginati
   });
 
   it("1. Vérifie l'ancrage sticky et le conteneur overflow-hidden sur /dispatch", () => {
-    cy.visit("http://localhost:3000/dispatch");
+    cy.visit("/dispatch");
     cy.wait(["@getParcels", "@getCouriers"]);
 
     // Vérification de la barre de commandes sticky
@@ -24,7 +24,7 @@ describe("Écran 03 - Dispatching : Sticky Controls, Overflow Hidden et Paginati
   });
 
   it("2. Vérifie le plafonnement strict à 10 lignes max par page et la pagination sur /dispatch", () => {
-    cy.visit("http://localhost:3000/dispatch");
+    cy.visit("/dispatch");
     cy.wait(["@getParcels", "@getCouriers"]);
 
     // Vérification du nombre de lignes dans le tableau : au plus 10
@@ -66,7 +66,7 @@ describe("Écran 03 - Dispatching : Sticky Controls, Overflow Hidden et Paginati
   });
 
   it("3. Vérifie l'ancrage sticky, l'overflow-hidden et la pagination sur /dispatch/province", () => {
-    cy.visit("http://localhost:3000/dispatch/province");
+    cy.visit("/dispatch/province");
     cy.wait(["@getParcels", "@getCouriers"]);
 
     // Sticky barre de contrôle province

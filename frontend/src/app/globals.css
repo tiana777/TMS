@@ -13,6 +13,11 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+@page route-sheet-landscape {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
 @media print {
   body {
     background: white !important;
@@ -31,6 +36,15 @@ body {
     display: none !important;
   }
   .print-only {
+    display: block !important;
+  }
+  .a4-landscape-page {
+    page: route-sheet-landscape;
+  }
+  .a4-landscape-page > header {
+    display: flex !important;
+  }
+  .a4-landscape-page > footer {
     display: block !important;
   }
   @page {

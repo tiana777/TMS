@@ -30,7 +30,7 @@ import {
 import { ParcelHistoryModal } from "@/components/ParcelHistoryModal";
 import { AxisBadge } from "@/components/AxisBadge";
 import { OperatorBadge } from "@/components/OperatorBadge";
-import { ThermalTicket80mm } from "@/components/ThermalTicket80mm";
+import { RoadmapA4Landscape } from "@/components/RoadmapA4Landscape";
 import { WhatsAppModal } from "@/components/WhatsAppModal";
 import {
   fetchAxes,
@@ -113,7 +113,7 @@ export default function DispatchPage() {
   const [isLoadingTourDetail, setIsLoadingTourDetail] = useState<boolean>(false);
 
   // Modals
-  const [showThermalTicket, setShowThermalTicket] = useState<boolean>(false);
+  const [showRoadmapPrint, setShowRoadmapPrint] = useState<boolean>(false);
   const [showWhatsAppModal, setShowWhatsAppModal] = useState<boolean>(false);
   const [historyModalParcel, setHistoryModalParcel] = useState<Parcel | null>(null);
 
@@ -691,7 +691,7 @@ export default function DispatchPage() {
           }`}
         >
           <Printer className="w-3.5 h-3.5 text-slate-500" />
-          <span>Écran 04 • Feuilles de Route & Tickets 80 mm</span>
+          <span>Écran 04 • Feuilles de Route A4 paysage</span>
           <span className="ml-1 px-1.5 py-0.2 text-[10px] font-semibold rounded bg-slate-200 text-slate-700">
             {tours.length} tournées
           </span>
@@ -1602,15 +1602,15 @@ export default function DispatchPage() {
                     </div>
                   </div>
 
-                  {/* Actions: Thermal Print, A4 Print, WhatsApp, Start */}
+                  {/* Actions: A4 Roadmap Print, WhatsApp, Start */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
-                      onClick={() => setShowThermalTicket(true)}
-                      data-cy="open-thermal-btn"
+                      onClick={() => setShowRoadmapPrint(true)}
+                      data-cy="open-a4-roadmap-btn"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition-colors border border-slate-200 shadow-xs"
                     >
                       <Printer className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Ticket 80 mm</span>
+                      <span>Feuille A4 paysage</span>
                     </button>
 
                     <button
@@ -1793,8 +1793,8 @@ export default function DispatchPage() {
       )}
 
       {/* THERMAL TICKET 80 MM MODAL */}
-      {showThermalTicket && selectedTour && (
-        <ThermalTicket80mm tour={selectedTour} onClose={() => setShowThermalTicket(false)} />
+      {showRoadmapPrint && selectedTour && (
+        <RoadmapA4Landscape tour={selectedTour} onClose={() => setShowRoadmapPrint(false)} />
       )}
 
       {/* WHATSAPP MODAL */}

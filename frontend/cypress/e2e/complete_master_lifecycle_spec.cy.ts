@@ -11,7 +11,7 @@
  * 2.  Écran 02 : Inbound Digital & Import Fichiers Donneurs d'Ordre (Contrôle anomalies) [Pause 3s]
  * 3.  Écran 03A : Dispatching Urbain Grand Tanà (Contrôle capacité coursier & assignation) [Pause 3s]
  * 4.  Écran 03B : Dispatching Régional Province (Routage gare Ambodivona & navette) [Pause 3s]
- * 5.  Écran 04 : Feuilles de Route & Impression Thermique (Ticket 80 mm & Export WhatsApp) [Pause 3s]
+ * 5.  Écran 04 : Feuilles de Route A4 Paysage & Export WhatsApp [Pause 3s]
  * 6.  Écran 06 : Cockpit & KPIs Temps Réel (Barre pastel de progression & taux d'aboutissement) [Pause 3s]
  * 7.  Écran 05 : Pointage Terrain & Encaissement COD (Mobile Money MVola certifié) [Pause 3s]
  * 8.  Écran 07 : Caisse Centrale & Rapprochement Bancaire (Validation en lot) [Pause 3s]
@@ -534,10 +534,10 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
   });
 
   // ==========================================================================
-  // SCÉNARIO 5 : FEUILLE DE ROUTE & IMPRESSION THERMIQUE 80MM (ÉCRAN 04)
+  // SCÉNARIO 5 : FEUILLE DE ROUTE A4 PAYSAGE (ÉCRAN 04)
   // ==========================================================================
-  it("05. Écran 04 : Feuilles de Route, Ticket Thermique 80 mm & WhatsApp", () => {
-    showStepBanner(5, "Écran 04 : Feuilles de Route", "Format ticket thermique 80 mm et partage direct WhatsApp");
+  it("05. Écran 04 : Feuille de Route A4 Paysage & WhatsApp", () => {
+    showStepBanner(5, "Écran 04 : Feuilles de Route", "Format A4 paysage et partage direct WhatsApp");
     cy.visit("/dispatch");
 
     // Ouvrir l'onglet Feuilles de Route (Écran 04)
@@ -545,15 +545,15 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
 
     cy.contains("RAKOTO Jean").should("be.visible");
 
-    // Ouvrir le ticket thermique 80 mm
-    cy.get('[data-cy="open-thermal-btn"]').first().slowClick(800);
-    cy.get("#thermal-ticket-receipt").should("be.visible");
+    // Ouvrir la feuille de route A4 paysage
+    cy.get('[data-cy="open-a4-roadmap-btn"]').first().slowClick(800);
+    cy.get("#roadmap-a4-preview").should("be.visible");
 
-    // ⏸️ PAUSE DE 3 SECONDES : Observer le ticket thermique 80 mm prêt à l'impression
+    // ⏸️ PAUSE DE 3 SECONDES : Observer la feuille A4 prête à l'impression
     cy.wait(3000);
 
     // Fermer la modal
-    cy.get('[data-cy="close-thermal-btn"]').click();
+    cy.get('[data-cy="close-a4-roadmap-btn"]').click();
   });
 
   // ==========================================================================

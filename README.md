@@ -302,6 +302,14 @@ python backend/app/infrastructure/database/cleanup_province_data.py
 python backend/app/infrastructure/database/seed.py
 ```
 
+### Ajouter les données de test du journal siège
+Pour ajouter ou actualiser les deux colis de test du journal sans supprimer les autres données :
+```powershell
+$env:PYTHONPATH="."
+python backend/app/infrastructure/database/seed_cash_journal_test_data.py
+```
+Le seed complet et le réensemencement des colis incluent également ces enregistrements.
+
 ### Port Déjà Utilisé (8000 ou 3000)
 - Sous Windows, pour trouver le processus occupant le port :
   ```powershell

@@ -89,6 +89,7 @@ export interface Parcel {
   courier_id?: number | null;
   tour_id?: number | null;
   payment_method?: string | null;
+  payment_reference?: string | null;
   reschedule_date?: string | null;
   incident_reason?: string | null;
   partner_name?: string | null;

@@ -63,6 +63,10 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    document.title = company.company_name || DEFAULT_COMPANY.company_name;
+  }, [company.company_name]);
+
+  useEffect(() => {
     refreshCompany();
 
     const handleExternalChange = (e: any) => {

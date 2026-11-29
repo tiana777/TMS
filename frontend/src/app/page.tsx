@@ -789,7 +789,7 @@ export default function CockpitDashboardPage() {
             </div>
             <h4 className="font-semibold text-slate-900 text-xs">03 & 04. Dispatching & Feuilles</h4>
             <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-              Constitution des tournées, billets thermiques 80 mm et export WhatsApp synthétique.
+              Constitution des tournées, feuilles de route A4 paysage et export WhatsApp synthétique.
             </p>
           </Link>
 

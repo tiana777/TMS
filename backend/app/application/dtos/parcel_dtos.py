@@ -56,7 +56,7 @@ class ReassignParcelDTO(BaseModel):
 
 
 class MarkPrepaidDTO(BaseModel):
-    prepaid_type: str = "ALL"  # "ALL", "MERCHANDISE_ONLY", "DELIVERY_FEE_ONLY"
+    prepaid_type: str = "ALL"  # "ALL", "ALL_TO_VENDOR", "MERCHANDISE_ONLY", "DELIVERY_FEE_ONLY"
     payment_method: str = "MVOLA"  # ESPECES, MVOLA, AIRTEL, ORANGE_MONEY, VIREMENT
     payment_reference: Optional[str] = None
     observation: Optional[str] = None
@@ -135,6 +135,7 @@ class ParcelResponseDTO(BaseModel):
     courier_id: Optional[int] = None
     tour_id: Optional[int] = None
     payment_method: Optional[str] = None
+    payment_reference: Optional[str] = None
     reschedule_date: Optional[str] = None
     incident_reason: Optional[str] = None
     partner_name: Optional[str] = None

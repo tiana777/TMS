@@ -225,6 +225,7 @@ class TestRESTandGraphQLAPI:
         assert p_data["delivery_fee"] == 0
         assert p_data["flux_type"] == "SIMPLE"
         assert p_data["payment_method"] == "MVOLA"
+        assert p_data["payment_reference"] == "REF-MV-8877"
 
         # 4. Courier delivers parcel physically with 0 Ar collection
         deliver_res = client.patch(

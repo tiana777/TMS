@@ -21,22 +21,31 @@ import {
   X,
   Edit2,
   RefreshCw,
+  Truck,
+  Calendar,
 } from "lucide-react";
-import { Parcel, Vendor, Payout } from "@/types";
+import { Parcel, Vendor, Payout, Courier } from "@/types";
 import { sanitizePhoneInput } from "@/lib/phone";
+import { getTodayDateString } from "@/lib/date";
+import { useCompany } from "@/context/CompanyContext";
 import {
   createPayout,
   createVendor,
   fetchParcels,
   fetchPayouts,
   fetchVendors,
+  fetchCouriers,
   updateVendor,
 } from "@/lib/api";
 
 export default function CRMVendorsPage() {
+  const { company } = useCompany();
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [scheduledParcels, setScheduledParcels] = useState<Parcel[]>([]);
+  const [couriers, setCouriers] = useState<Courier[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString);
   const [selectedType, setSelectedType] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedVendorId, setSelectedVendorId] = useState<number | null>(null);
@@ -65,15 +74,22 @@ export default function CRMVendorsPage() {
   const [formSubmitting, setFormSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    loadData(selectedDate);
+  }, [selectedDate]);
 
-  async function loadData() {
+  async function loadData(date = selectedDate) {
     setLoading(true);
     try {
-      const [vs, ps] = await Promise.all([fetchVendors(), fetchParcels()]);
+      const [vs, ps, dayParcels, cs] = await Promise.all([
+        fetchVendors(),
+        fetchParcels(),
+        fetchParcels({ date }),
+        fetchCouriers("ALL", true),
+      ]);
       setVendors(vs);
       setParcels(ps);
+      setScheduledParcels(dayParcels);
+      setCouriers(cs);
       if (vs.length > 0 && !selectedVendorId) {
         setSelectedVendorId(vs[0].id);
       }
@@ -102,18 +118,22 @@ export default function CRMVendorsPage() {
 
   async function handleCreatePayout() {
     if (!selectedVendor) return;
-    const unreversed = deliveredParcels.filter(
-      (p) => !p.remittance_id || p.remittance_status !== "REVERSE"
-    );
-    if (unreversed.length === 0) {
+    if (unreversedDeliveredParcels.length === 0) {
       alert("Aucun colis en attente de reversement pour ce donneur d'ordre.");
+      return;
+    }
+    if (netDueToVendor < 0) {
+      alert(
+        `Les frais de livraison dépassent le COD disponible de ${Math.abs(netDueToVendor).toLocaleString("fr-FR")} Ar. `
+        + "Le solde est reporté et sera compensé par un prochain reversement.",
+      );
       return;
     }
     setPayoutSubmitting(true);
     try {
       const res = await createPayout({
         vendor_id: selectedVendor.id,
-        parcel_ids: unreversed.map((p) => p.id),
+        parcel_ids: unreversedDeliveredParcels.map((p) => p.id),
         payment_mode: payoutMode,
         payment_reference: payoutReference.trim() || undefined,
         notes: `Reversement officiel émis le ${new Date().toLocaleDateString("fr-FR")}`,
@@ -204,7 +224,13 @@ export default function CRMVendorsPage() {
     setIsEditModalOpen(true);
   }
 
+  const vendorsWithParcels = new Set(scheduledParcels.map((parcel) => parcel.vendor_id));
+  const selectedDateLabel = selectedDate
+    ? new Date(`${selectedDate}T00:00:00`).toLocaleDateString("fr-FR")
+    : "toutes dates";
+
   const filteredVendors = vendors.filter((v) => {
+    if (!vendorsWithParcels.has(v.id)) return false;
     if (selectedType !== "ALL" && v.type_expediteur !== selectedType) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -216,25 +242,61 @@ export default function CRMVendorsPage() {
     return true;
   });
 
-  const selectedVendor = vendors.find((v) => v.id === selectedVendorId) || vendors[0];
+  const selectedVendor = filteredVendors.find((v) => v.id === selectedVendorId) || filteredVendors[0];
+
+  useEffect(() => {
+    if (selectedVendor?.id !== selectedVendorId) {
+      setSelectedVendorId(selectedVendor?.id ?? null);
+    }
+  }, [selectedVendor, selectedVendorId]);
 
   // Vendor statistics
   const vendorParcels = parcels.filter((p) => p.vendor_id === selectedVendor?.id);
+  const vendorParcelsForDate = scheduledParcels.filter((p) => p.vendor_id === selectedVendor?.id);
   const totalVolume = vendorParcels.length;
   const deliveredParcels = vendorParcels.filter((p) =>
     ["LIVRE", "ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE"].includes(p.status)
+  );
+  const unreversedDeliveredParcels = deliveredParcels.filter(
+    (p) => !p.remittance_id || p.remittance_status !== "REVERSE"
   );
   const deliveredCount = deliveredParcels.length;
   const successRate = totalVolume > 0 ? ((deliveredCount / totalVolume) * 100).toFixed(1) : "0.0";
 
   // Financial reconciliation for vendor
   // For Cybermarchand: Net à reverser = Total COD perçu - Frais de livraison TMS (CDC §13.3)
-  const totalCodCollected = deliveredParcels.reduce((sum, p) => sum + (p.merchandise_amount || 0), 0);
-  const totalDeliveryFees = deliveredParcels.reduce((sum, p) => sum + (p.delivery_fee || 0), 0);
-  const netDueToVendor = Math.max(0, totalCodCollected - totalDeliveryFees);
+  const totalCodCollected = unreversedDeliveredParcels.reduce(
+    (sum, p) => sum + (p.merchandise_amount || 0),
+    0,
+  );
+  const totalDeliveryFees = unreversedDeliveredParcels.reduce(
+    (sum, p) => sum + (p.delivery_fee || 0),
+    0,
+  );
+  const netDueToVendor = totalCodCollected - totalDeliveryFees;
+
+  const getCourierName = (parcel: Parcel) => {
+    if (!parcel.courier_id) return "Non assigné";
+    return couriers.find((courier) => courier.id === parcel.courier_id)?.name
+      || `Livreur #${parcel.courier_id}`;
+  };
+  const sortByCourier = (items: Parcel[]) =>
+    [...items].sort((a, b) => {
+      const aUnassigned = !a.courier_id;
+      const bUnassigned = !b.courier_id;
+      if (aUnassigned !== bUnassigned) return aUnassigned ? 1 : -1;
+
+      return (
+        getCourierName(a).localeCompare(getCourierName(b), "fr", { sensitivity: "base" })
+        || a.tracking_number.localeCompare(b.tracking_number, "fr", { numeric: true })
+      );
+    });
+  const sortedVendorParcelsForDate = sortByCourier(vendorParcelsForDate);
+  const sortedVendorParcels = sortByCourier(vendorParcels);
 
   return (
-    <div className={`space-y-6 max-w-7xl mx-auto pb-12 ${isStatementModalOpen ? "print:hidden" : ""}`}>
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      <div className={`space-y-6 ${isStatementModalOpen ? "print:hidden" : ""}`}>
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div className="flex items-center gap-3">
@@ -253,7 +315,7 @@ export default function CRMVendorsPage() {
 
         <div className="flex items-center gap-3">
           <button
-            onClick={loadData}
+            onClick={() => loadData()}
             disabled={loading}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl transition border border-slate-200"
           >
@@ -274,11 +336,11 @@ export default function CRMVendorsPage() {
       </div>
 
       {/* Main Grid: Directory + Detail Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Directory list (5 cols) */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-          <div className="p-4 border-b border-slate-200 space-y-3 bg-slate-50/50">
-            <div className="relative">
+      <div className="space-y-6">
+        {/* Top: searchable vendor directory */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center gap-3 bg-slate-50/50">
+            <div className="relative xl:w-72 shrink-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
@@ -286,11 +348,24 @@ export default function CRMVendorsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl outline-none focus:border-blue-500 bg-white"
+                data-cy="vendor-directory-search"
               />
             </div>
 
+            <label className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-600 shrink-0">
+              <Calendar className="w-4 h-4 text-slate-400" />
+              <span className="font-semibold">Date</span>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-transparent text-xs font-bold text-slate-800 outline-none"
+                data-cy="vendor-delivery-date-filter"
+              />
+            </label>
+
             {/* Type Filter Buttons */}
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: "ALL", label: "Tous" },
                 { id: "CYBERMARCHAND", label: "Boutiques" },
@@ -300,11 +375,12 @@ export default function CRMVendorsPage() {
                 <button
                   key={t.id}
                   onClick={() => setSelectedType(t.id)}
-                  className={`py-1 px-1.5 text-[10px] font-bold rounded-lg transition text-center truncate ${
+                  className={`py-2 px-3 shrink-0 text-[10px] font-bold rounded-lg transition text-center ${
                     selectedType === t.id
                       ? "bg-blue-600 text-white shadow-sm"
                       : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
                   }`}
+                  data-cy={`vendor-type-${t.id}`}
                 >
                   {t.label}
                 </button>
@@ -313,7 +389,12 @@ export default function CRMVendorsPage() {
           </div>
 
           {/* Vendors list */}
-          <div className="divide-y divide-slate-100 overflow-y-auto max-h-[620px]">
+          <div className="px-4 pt-3 text-[11px] font-semibold text-slate-500">
+            {loading
+              ? "Recherche des colis..."
+              : `${filteredVendors.length} expéditeur(s) avec colis — ${selectedDateLabel}`}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 p-3 bg-white" data-cy="vendor-directory-list">
             {filteredVendors.map((v) => {
               const isSelected = selectedVendor?.id === v.id;
               let icon = <ShoppingBag className="w-4 h-4 text-blue-600" />;
@@ -331,22 +412,25 @@ export default function CRMVendorsPage() {
                 <div
                   key={v.id}
                   onClick={() => setSelectedVendorId(v.id)}
-                  className={`p-4 cursor-pointer transition flex items-start justify-between gap-3 ${
-                    isSelected ? "bg-blue-50/70 border-l-4 border-blue-600 font-semibold" : "hover:bg-slate-50"
+                  className={`min-w-0 p-3 cursor-pointer transition flex items-start justify-between gap-2 rounded-xl border ${
+                    isSelected
+                      ? "bg-blue-50/70 border-blue-500 ring-1 ring-blue-200"
+                      : "bg-slate-50/60 border-slate-200 hover:border-blue-300 hover:bg-slate-50"
                   }`}
+                  data-cy={`vendor-card-${v.id}`}
                 >
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
                     <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 mt-0.5">
                       {icon}
                     </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900">{v.nom}</h4>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-xs font-bold text-slate-900 truncate" title={v.nom}>{v.nom}</h4>
                       <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                         <Phone className="w-3 h-3 text-slate-400" />
                         <span>{v.telephone || "N/A"}</span>
                       </p>
                       {v.adresse && (
-                        <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5 truncate max-w-[180px]">
+                        <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5 truncate max-w-[150px]">
                           <MapPin className="w-2.5 h-2.5" />
                           <span>{v.adresse}</span>
                         </p>
@@ -354,112 +438,110 @@ export default function CRMVendorsPage() {
                     </div>
                   </div>
 
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${badgeBg}`}>
+                  <span className={`shrink-0 max-w-[105px] truncate text-[8px] font-bold px-1.5 py-0.5 rounded-full border ${badgeBg}`} title={v.type_expediteur || "BOUTIQUE"}>
                     {v.type_expediteur || "BOUTIQUE"}
                   </span>
                 </div>
               );
             })}
             {filteredVendors.length === 0 && (
-              <div className="p-8 text-center text-slate-400 text-xs">
-                Aucun donneur d'ordre trouvé.
+              <div className="w-full p-8 text-center text-slate-400 text-xs">
+                {loading
+                  ? "Chargement des expéditeurs..."
+                  : `Aucun expéditeur avec colis — ${selectedDateLabel}.`}
               </div>
             )}
           </div>
         </div>
 
-        {/* Right: Vendor Full Profile & Account Statement (7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
+        {/* Full width: Vendor profile and parcel history */}
+        <div className="space-y-6">
           {selectedVendor ? (
             <>
               {/* Profile Card */}
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-6">
-                <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center font-black border border-blue-200 text-lg">
-                      {selectedVendor.nom.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
-                        {selectedVendor.type_expediteur || "CYBERMARCHAND"}
-                      </span>
-                      <h2 className="text-xl font-black text-slate-900">{selectedVendor.nom}</h2>
-                      <p className="text-xs text-slate-500 font-medium">
-                        Modalité : <strong>{selectedVendor.modalite_paiement}</strong>
-                      </p>
-                    </div>
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 xl:p-5 grid grid-cols-1 xl:grid-cols-12 gap-4 xl:gap-5 items-center">
+                <div className="xl:col-span-3 flex xl:flex-col 2xl:flex-row items-center xl:items-start 2xl:items-center gap-3 min-w-0">
+                  <div className="w-11 h-11 shrink-0 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-black border border-blue-200 text-lg">
+                    {selectedVendor.nom.charAt(0).toUpperCase()}
                   </div>
-
-                  <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600">
+                      {selectedVendor.type_expediteur || "CYBERMARCHAND"}
+                    </span>
+                    <h2 className="text-base font-black text-slate-900 leading-tight truncate" title={selectedVendor.nom}>
+                      {selectedVendor.nom}
+                    </h2>
+                    <p className="text-[10px] text-slate-500 font-medium mt-0.5">
+                      Modalité : <strong>{selectedVendor.modalite_paiement}</strong>
+                    </p>
+                  </div>
+                  <div className="flex xl:flex-col 2xl:flex-row gap-1.5 shrink-0">
                     <button
                       onClick={() => openEditModal(selectedVendor)}
-                      className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition border border-slate-200 text-xs font-semibold flex items-center gap-1"
+                      className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition border border-slate-200 text-[10px] font-semibold flex items-center gap-1"
                       title="Modifier les coordonnées"
                     >
-                      <Edit2 className="w-3.5 h-3.5" />
+                      <Edit2 className="w-3 h-3" />
                       <span>Modifier</span>
                     </button>
                     <button
                       onClick={() => setIsStatementModalOpen(true)}
-                      className="p-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl transition text-xs font-bold flex items-center gap-1.5 shadow-sm"
+                      className="p-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition text-[10px] font-bold flex items-center gap-1 shadow-sm whitespace-nowrap"
                     >
-                      <FileText className="w-3.5 h-3.5" />
+                      <FileText className="w-3 h-3" />
                       <span>Relevé de Compte</span>
                     </button>
                   </div>
                 </div>
 
                 {/* Contact & Administrative Details */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <Phone className="w-4 h-4 text-slate-400" />
-                      <span>Téléphone : <strong>{selectedVendor.telephone || "Non renseigné"}</strong></span>
-                    </div>
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <MapPin className="w-4 h-4 text-slate-400" />
-                      <span>Adresse : <strong>{selectedVendor.adresse || "Non renseignée"}</strong></span>
-                    </div>
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <Mail className="w-4 h-4 text-slate-400" />
-                      <span>Email : <strong>{selectedVendor.email || "Non renseigné"}</strong></span>
-                    </div>
+                <div className="xl:col-span-4 grid grid-cols-1 2xl:grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] border-y xl:border-y-0 xl:border-x border-slate-100 py-3 xl:py-0 xl:px-4 min-w-0">
+                  <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">Tél. <strong>{selectedVendor.telephone || "Non renseigné"}</strong></span>
                   </div>
-
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <User className="w-4 h-4 text-slate-400" />
-                      <span>Référent : <strong>{selectedVendor.contact_responsable || "Non renseigné"}</strong></span>
-                    </div>
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <Building2 className="w-4 h-4 text-slate-400" />
-                      <span>NIF / STAT : <strong>{selectedVendor.nif_stat || "N/A"}</strong></span>
-                    </div>
-                    <div className="flex items-center gap-2 text-slate-700">
-                      <Wallet className="w-4 h-4 text-slate-400" />
-                      <span>Conditions : <strong>{selectedVendor.modalite_paiement}</strong></span>
-                    </div>
+                  <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">Référent <strong>{selectedVendor.contact_responsable || "Non renseigné"}</strong></span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate" title={selectedVendor.adresse || "Non renseignée"}>
+                      Adresse <strong>{selectedVendor.adresse || "Non renseignée"}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">NIF / STAT <strong>{selectedVendor.nif_stat || "N/A"}</strong></span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">Email <strong>{selectedVendor.email || "Non renseigné"}</strong></span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <Wallet className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">Conditions <strong>{selectedVendor.modalite_paiement}</strong></span>
                   </div>
                 </div>
 
                 {/* Volume & Delivery Performance */}
-                <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-100">
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Volume Confié</span>
-                    <p className="text-xl font-black text-slate-900 mt-1">{totalVolume} Colis</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">Historique total</p>
+                <div className="xl:col-span-5 grid grid-cols-3 gap-2 min-w-0">
+                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 min-w-0">
+                    <span className="block text-[8px] sm:text-[9px] font-bold text-slate-400 uppercase truncate">Volume Confié</span>
+                    <p className="text-base sm:text-lg font-black text-slate-900 mt-1 truncate">{totalVolume} Colis</p>
+                    <p className="text-[9px] text-slate-500 mt-0.5 truncate">Historique total</p>
                   </div>
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Taux de Succès</span>
-                    <p className="text-xl font-black text-emerald-600 mt-1">{successRate} %</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">{deliveredCount} livrés & encaissés</p>
+                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 min-w-0">
+                    <span className="block text-[8px] sm:text-[9px] font-bold text-slate-400 uppercase truncate">Taux de Succès</span>
+                    <p className="text-base sm:text-lg font-black text-emerald-600 mt-1 truncate">{successRate} %</p>
+                    <p className="text-[9px] text-slate-500 mt-0.5 truncate">{deliveredCount} livrés & encaissés</p>
                   </div>
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Fonds COD Marchand</span>
-                    <p className="text-xl font-black text-blue-700 mt-1">
+                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 min-w-0">
+                    <span className="block text-[8px] sm:text-[9px] font-bold text-slate-400 uppercase truncate">Fonds COD</span>
+                    <p className="text-base sm:text-lg font-black text-blue-700 mt-1 truncate">
                       {totalCodCollected.toLocaleString("fr-FR")} Ar
                     </p>
-                    <p className="text-[10px] text-slate-500 mt-0.5">Valeur marchandise encaissée</p>
+                    <p className="text-[9px] text-slate-500 mt-0.5 truncate">Marchandise encaissée</p>
                   </div>
                 </div>
               </div>
@@ -469,27 +551,32 @@ export default function CRMVendorsPage() {
                 <div className="p-4 border-b border-slate-200 flex items-center justify-between">
                   <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
                     <Clock className="w-4 h-4 text-slate-500" />
-                    Colis Récents Confiés par {selectedVendor.nom}
+                    Colis de la date — {selectedDateLabel}
                   </h3>
-                  <span className="text-xs text-slate-500 font-semibold">{vendorParcels.length} colis</span>
+                  <span className="text-xs text-slate-500 font-semibold">{vendorParcelsForDate.length} colis</span>
                 </div>
 
-                <div className="overflow-x-auto max-h-72">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                <div className="overflow-y-auto max-h-[420px]" data-cy="vendor-parcels-table">
+                  <table className="w-full text-left text-sm">
+                    <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
                       <tr>
                         <th className="px-4 py-2.5">Bordereau</th>
                         <th className="px-4 py-2.5">Destinataire</th>
                         <th className="px-4 py-2.5">Lieu / Quartier Précis</th>
+                        <th className="px-4 py-2.5">Livreur</th>
                         <th className="px-4 py-2.5 text-right">Marchandise</th>
                         <th className="px-4 py-2.5 text-center">Statut</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {vendorParcels.map((p) => {
+                      {sortedVendorParcelsForDate.map((p) => {
                         const isProvince = p.flux_type === "PROVINCE" || (p.axis && p.axis.includes("PROV"));
                         return (
-                          <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                          <tr
+                            key={p.id}
+                            data-cy={`vendor-delivery-parcel-row-${p.id}`}
+                            className="hover:bg-slate-50 transition-colors"
+                          >
                             <td className="px-4 py-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
                               {p.tracking_number}
                             </td>
@@ -518,6 +605,12 @@ export default function CRMVendorsPage() {
                                 </span>
                               </span>
                             </td>
+                            <td className="px-4 py-2.5">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 whitespace-nowrap">
+                                <Truck className="w-3.5 h-3.5 text-slate-400" />
+                                {getCourierName(p)}
+                              </span>
+                            </td>
                             <td className="px-4 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">
                               {p.merchandise_amount.toLocaleString("fr-FR")} Ar
                             </td>
@@ -537,10 +630,10 @@ export default function CRMVendorsPage() {
                           </tr>
                         );
                       })}
-                      {vendorParcels.length === 0 && (
+                      {vendorParcelsForDate.length === 0 && (
                         <tr>
-                          <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                            Aucun colis enregistré pour cet expéditeur pour l'instant.
+                          <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                            Aucun colis pour cet expéditeur à cette date.
                           </td>
                         </tr>
                       )}
@@ -844,13 +937,15 @@ export default function CRMVendorsPage() {
         </div>
       )}
 
+      </div>
+
       {/* MODAL 3 : Bordereau de Reversement & Relevé Financier */}
       {isStatementModalOpen && selectedVendor && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 print:p-0 print:static print:inset-auto print:bg-transparent print:block print:overflow-visible">
-          <div className="bg-white w-full max-w-5xl rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:h-auto print:overflow-visible print:border-none print:shadow-none print:rounded-none print:static print:w-full">
+          <div className="bg-white w-full max-w-[96vw] 2xl:max-w-7xl min-w-0 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:h-auto print:overflow-visible print:border-none print:shadow-none print:rounded-none print:static print:w-full">
             
             {/* Header Modal Bar (Screen only) */}
-            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-white text-slate-900 print:hidden shrink-0">
+            <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white text-slate-900 print:hidden shrink-0">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-blue-600" />
                 <h3 className="text-sm font-bold text-slate-900">
@@ -868,27 +963,59 @@ export default function CRMVendorsPage() {
             </div>
 
             {/* Document Content (Scrollable on Screen, Full Multi-page Flow on Print) */}
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs print:p-0 print:overflow-visible print:space-y-3 print:text-[9px]">
+            <div className="min-w-0 p-5 sm:p-6 overflow-y-auto space-y-5 text-xs print:px-0 print:py-0 print:mx-auto print:max-w-[190mm] print:overflow-visible print:space-y-3 print:text-[9px]">
               
-              {/* Document Header (TMS EXPRESS Madagascar & Donneur d'Ordre) */}
-              <div className="flex justify-between items-start border-b border-slate-200 pb-4 print:pb-2.5 print:border-slate-300">
-                <div>
+              {/* Document Header (Company Settings & Donneur d'Ordre) */}
+              <div className="flex flex-wrap justify-between items-start gap-3 border-b border-slate-200 pb-4 print:pb-2.5 print:border-slate-300">
+                <div className="min-w-0 flex-1 break-words">
                   <h4 className="text-base print:text-sm font-black text-slate-900 tracking-tight flex items-center gap-1.5">
-                    <span>⚡ TMS EXPRESS MADAGASCAR</span>
+                    <span>{company.company_name || company.app_name}</span>
                   </h4>
-                  <p className="text-[11px] print:text-[8.5px] text-slate-600">Hub Logistique Central • Tsiazotafo / Analakely, Antananarivo</p>
-                  <p className="text-[11px] print:text-[8.5px] text-slate-600">Service Caisse Centrale & Rapprochements Financiers</p>
+                  {company.app_name && company.app_name !== company.company_name && (
+                    <p className="text-[11px] print:text-[8.5px] text-slate-600">{company.app_name}</p>
+                  )}
+                  {company.address && (
+                    <p className="text-[11px] print:text-[8.5px] text-slate-600">{company.address}</p>
+                  )}
+                  {(company.phone || company.email) && (
+                    <p className="text-[11px] print:text-[8.5px] text-slate-600">
+                      {[company.phone && `Tél : ${company.phone}`, company.email]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </p>
+                  )}
+                  <p className="text-[10px] print:text-[8px] text-slate-600">
+                    NIF : {company.nif} • STAT : {company.stat}
+                    {company.rcs && ` • RCS : ${company.rcs}`}
+                    {company.cif && ` • CIF : ${company.cif}`}
+                  </p>
+                  {company.website && (
+                    <p className="text-[10px] print:text-[8px] text-slate-600">{company.website}</p>
+                  )}
                   <p className="text-[10px] print:text-[8px] text-slate-400 mt-1">
                     Émis le {new Date().toLocaleDateString("fr-FR")} à {new Date().toLocaleTimeString("fr-FR", { hour: '2-digit', minute: '2-digit' })}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="min-w-0 max-w-full sm:max-w-[45%] text-right break-words">
                   <span className="text-[10px] print:text-[8px] font-bold text-slate-400 uppercase tracking-wider block">
                     Destinataire Donneur d'Ordre
                   </span>
                   <h4 className="text-base print:text-sm font-black text-blue-900 print:text-black">{selectedVendor.nom}</h4>
                   <p className="text-[11px] print:text-[8.5px] text-slate-600">{selectedVendor.adresse || "Antananarivo"}</p>
                   <p className="text-[11px] print:text-[8.5px] text-slate-600 font-mono">Tél : {selectedVendor.telephone}</p>
+                  {selectedVendor.contact_responsable && (
+                    <p className="text-[11px] print:text-[8.5px] text-slate-600">
+                      Référent : {selectedVendor.contact_responsable}
+                    </p>
+                  )}
+                  {selectedVendor.email && (
+                    <p className="text-[11px] print:text-[8.5px] text-slate-600">{selectedVendor.email}</p>
+                  )}
+                  {selectedVendor.nif_stat && (
+                    <p className="text-[10px] print:text-[8px] text-slate-600">
+                      NIF / STAT : {selectedVendor.nif_stat}
+                    </p>
+                  )}
                   <span className="inline-block mt-0.5 text-[9px] print:text-[7.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 print:border-slate-300">
                     Modalité : {selectedVendor.modalite_paiement}
                   </span>
@@ -897,11 +1024,11 @@ export default function CRMVendorsPage() {
 
               {/* Parcels Table Section */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h5 className="font-bold text-slate-800 uppercase tracking-wider text-[11px] print:text-[9px]">
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                  <h5 className="min-w-0 font-bold text-slate-800 uppercase tracking-wider text-[11px] print:text-[9px]">
                     Relevé Détaillé des Colis Prévus (Urbains & Province)
                   </h5>
-                  <div className="flex items-center gap-2 text-[10px] print:text-[8px]">
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] print:text-[8px]">
                     <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold print:bg-transparent print:border-slate-300 print:text-black">
                       ✓ {deliveredParcels.length} Livré(s) & Encaissé(s)
                     </span>
@@ -912,30 +1039,37 @@ export default function CRMVendorsPage() {
                 </div>
 
                 {/* Table Container - Fits nicely on screen, 100% width on A4 print */}
-                <div className="overflow-x-auto rounded-xl border border-slate-200 print:border-slate-300 print:overflow-visible">
-                  <table className="w-full text-left text-xs print:text-[8.5px] border-collapse">
+                <div data-cy="vendor-remittance-table-container" className="overflow-x-auto rounded-xl border border-slate-200 print:border-slate-300 print:overflow-visible">
+                  <table className="w-full table-fixed text-left text-xs print:text-[8.5px] border-collapse">
                     <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] print:text-[8px] print:bg-slate-100 print:table-header-group">
                       <tr className="border-b border-slate-200 print:border-slate-300">
-                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[14%] whitespace-nowrap">Bordereau</th>
-                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[18%]">Destinataire & Tél</th>
-                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[22%]">Destination / Axe</th>
-                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[16%]">Statut & Motif</th>
+                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[11%] whitespace-nowrap">Bordereau</th>
+                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[16%]">Destinataire & Tél</th>
+                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[17%]">Destination / Axe</th>
+                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[10%]">Livreur</th>
+                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[14%]">Statut & Motif</th>
                         <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[10%] text-right whitespace-nowrap">Marchandise</th>
-                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[8%] text-right whitespace-nowrap">Frais TMS</th>
+                        <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[10%] text-right whitespace-nowrap">Frais TMS</th>
                         <th className="px-2.5 py-2 print:py-1 print:px-1.5 w-[12%] text-right whitespace-nowrap">À Reverser</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 print:divide-slate-200">
-                      {vendorParcels.map((p) => {
+                      {sortedVendorParcels.map((p) => {
                         const isDelivered = ["LIVRE", "ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE"].includes(p.status);
                         const isProvince = p.flux_type === "PROVINCE" || p.axis.includes("PROV");
+                        const parcelNetDue = p.merchandise_amount - p.delivery_fee;
+                        const isAlreadyRemitted = Boolean(p.remittance_id) || p.remittance_status === "REVERSE";
                         const isDirectSenderPaid = p.payment_method === "MVOLA" && (
                           (p.observation && p.observation.toLowerCase().includes("direct")) ||
                           (p.incident_reason && p.incident_reason.toLowerCase().includes("direct"))
                         );
 
                         return (
-                          <tr key={p.id} className={`${!isDelivered ? "bg-amber-50/30 print:bg-transparent" : ""} print:break-inside-avoid hover:bg-slate-50/50 transition-colors`}>
+                          <tr
+                            key={p.id}
+                            data-cy={`vendor-remittance-parcel-row-${p.id}`}
+                            className={`${!isDelivered ? "bg-amber-50/30 print:bg-transparent" : ""} print:break-inside-avoid hover:bg-slate-50/50 transition-colors`}
+                          >
                             <td className="px-2.5 py-2 print:py-1 print:px-1.5 font-mono font-bold text-slate-900 whitespace-nowrap text-xs print:text-[8.5px]">
                               {p.tracking_number}
                             </td>
@@ -955,6 +1089,12 @@ export default function CRMVendorsPage() {
                                 isProvince ? "bg-purple-100 text-purple-700 print:bg-transparent print:border print:border-slate-300 print:text-black" : "bg-blue-100 text-blue-700 print:bg-transparent print:border print:border-slate-300 print:text-black"
                               }`}>
                                 {isProvince ? "Province" : p.axis_label || p.axis}
+                              </span>
+                            </td>
+                            <td className="px-2.5 py-2 print:py-1 print:px-1.5 break-words">
+                              <span className="inline-flex items-start gap-1 text-[11px] print:text-[8px] font-semibold text-slate-700">
+                                <Truck className="w-3 h-3 text-slate-400 shrink-0" />
+                                {getCourierName(p)}
                               </span>
                             </td>
                             <td className="px-2.5 py-2 print:py-1 print:px-1.5">
@@ -984,23 +1124,30 @@ export default function CRMVendorsPage() {
                             <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right font-medium text-slate-700 whitespace-nowrap text-xs print:text-[8.5px] font-mono">
                               {p.merchandise_amount.toLocaleString("fr-FR")} Ar
                             </td>
-                            <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right text-slate-600 whitespace-nowrap text-xs print:text-[8.5px] font-mono">
-                              {p.delivery_fee.toLocaleString("fr-FR")} Ar
+                            <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right text-slate-600 text-xs print:text-[8.5px] font-mono">
+                              <span className="whitespace-nowrap">{p.delivery_fee.toLocaleString("fr-FR")} Ar</span>
                               {p.frais_prepayes_vendeur && (
-                                <span className="block text-[9px] font-sans font-bold text-amber-700">
+                                <span className="block text-[9px] leading-tight font-sans font-bold text-amber-700">
                                   Prépayés vendeur (déduits)
                                 </span>
                               )}
                             </td>
-                            <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right font-bold whitespace-nowrap text-xs print:text-[8.5px] font-mono">
+                            <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right font-bold text-xs print:text-[8.5px] font-mono leading-tight">
                               {isDelivered ? (
-                                isDirectSenderPaid ? (
+                                isAlreadyRemitted ? (
+                                  <span className="text-slate-500 print:text-black">Déjà reversé</span>
+                                ) : isDirectSenderPaid ? (
                                   <span className="text-amber-700 print:text-black text-[10px] print:text-[8px]" title="Déjà payé direct expéditeur">
                                     0 Ar (Direct Mvola)
                                   </span>
+                                ) : parcelNetDue < 0 ? (
+                                  <span className="text-rose-700 print:text-black">
+                                    <span className="block">À récupérer :</span>
+                                    <span className="block whitespace-nowrap">{Math.abs(parcelNetDue).toLocaleString("fr-FR")} Ar</span>
+                                  </span>
                                 ) : (
                                   <span className="text-emerald-700 print:text-black">
-                                    +{p.merchandise_amount.toLocaleString("fr-FR")} Ar
+                                    +{parcelNetDue.toLocaleString("fr-FR")} Ar
                                   </span>
                                 )
                               ) : (
@@ -1014,7 +1161,7 @@ export default function CRMVendorsPage() {
                       })}
                       {vendorParcels.length === 0 && (
                         <tr>
-                          <td colSpan={7} className="px-3 py-4 text-center text-slate-400">
+                          <td colSpan={8} className="px-3 py-4 text-center text-slate-400">
                             Aucun colis enregistré pour cet expéditeur.
                           </td>
                         </tr>
@@ -1026,24 +1173,38 @@ export default function CRMVendorsPage() {
 
               {/* Financial Recap Box */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 print:bg-white print:border-slate-300 print:p-2.5 print:space-y-1 print:break-inside-avoid">
-                <div className="flex justify-between text-xs print:text-[8.5px] text-slate-500 pb-1 border-b border-slate-200 print:border-slate-300">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-xs print:text-[8.5px] text-slate-500 pb-1 border-b border-slate-200 print:border-slate-300">
                   <span>Volume Total Colis sur le Bordereau :</span>
                   <span className="font-semibold text-slate-700 print:text-black">
                     {vendorParcels.length} colis ({deliveredParcels.length} livrés & encaissés, {vendorParcels.length - deliveredParcels.length} non livrés)
                   </span>
                 </div>
-                <div className="flex justify-between font-semibold text-slate-700 print:text-black text-xs print:text-[8.5px]">
-                  <span>Total Brut Valeur Marchandise Encaissée (seuls les colis livrés) :</span>
-                  <span className="font-mono font-bold">{totalCodCollected.toLocaleString("fr-FR")} Ar</span>
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 font-semibold text-slate-700 print:text-black text-xs print:text-[8.5px]">
+                  <span>Marchandise à reverser (colis en attente de reversement) :</span>
+                  <span className="shrink-0 font-mono font-bold">{totalCodCollected.toLocaleString("fr-FR")} Ar</span>
                 </div>
-                <div className="flex justify-between font-semibold text-slate-500 print:text-black text-xs print:text-[8.5px]">
-                  <span>Total Frais de Livraison TMS Déduits :</span>
-                  <span className="font-mono font-bold text-rose-600 print:text-black">- {totalDeliveryFees.toLocaleString("fr-FR")} Ar</span>
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 font-semibold text-slate-500 print:text-black text-xs print:text-[8.5px]">
+                  <span>Frais de Livraison TMS à récupérer auprès de l'expéditeur :</span>
+                  <span className="shrink-0 font-mono font-bold text-rose-600 print:text-black">{totalDeliveryFees.toLocaleString("fr-FR")} Ar</span>
                 </div>
-                <div className="flex justify-between font-black text-sm print:text-xs text-slate-900 print:text-black pt-2 border-t border-slate-200 print:border-slate-300">
-                  <span className="text-blue-900 print:text-black">NET À REVERSER AU DONNEUR D'ORDRE :</span>
-                  <span className="text-blue-900 print:text-black text-base print:text-sm font-mono font-black">{netDueToVendor.toLocaleString("fr-FR")} Ar</span>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 font-black text-sm print:text-xs text-slate-900 print:text-black pt-2 border-t border-slate-200 print:border-slate-300">
+                  <span className={`min-w-0 ${netDueToVendor < 0 ? "text-rose-700 print:text-black" : "text-blue-900 print:text-black"}`}>
+                    {netDueToVendor < 0
+                      ? "SOLDE À RÉCUPÉRER AUPRÈS DE L'EXPÉDITEUR :"
+                      : "NET À REVERSER AU DONNEUR D'ORDRE :"}
+                  </span>
+                  <span
+                    data-cy="vendor-net-settlement"
+                    className={`text-base print:text-sm font-mono font-black ${netDueToVendor < 0 ? "text-rose-700 print:text-black" : "text-blue-900 print:text-black"}`}
+                  >
+                    {Math.abs(netDueToVendor).toLocaleString("fr-FR")} Ar
+                  </span>
                 </div>
+                {netDueToVendor < 0 && (
+                  <p data-cy="vendor-negative-balance" className="text-[10px] text-rose-700 font-semibold">
+                    Les colis restent en attente de reversement. Ce solde sera compensé par les prochains COD de cet expéditeur.
+                  </p>
+                )}
               </div>
 
               {/* Official Signatures Box (Printed on A4 paper) */}
@@ -1120,7 +1281,12 @@ export default function CRMVendorsPage() {
                     <div className="flex justify-end pt-1">
                       <button
                         type="button"
-                        disabled={payoutSubmitting || deliveredParcels.length === 0}
+                        data-cy="vendor-payout-submit"
+                        disabled={
+                          payoutSubmitting
+                          || unreversedDeliveredParcels.length === 0
+                          || netDueToVendor < 0
+                        }
                         onClick={handleCreatePayout}
                         className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs transition flex items-center gap-1.5 shadow-sm"
                       >

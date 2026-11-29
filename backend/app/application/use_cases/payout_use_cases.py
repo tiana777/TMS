@@ -4,6 +4,7 @@ Implements the exact accounting formula from CDC Section 13.3.
 
 from datetime import datetime
 from typing import List, Optional
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 from backend.app.domain.exceptions import BusinessRuleViolationException, EntityNotFoundException
 from backend.app.infrastructure.persistence.models import (
@@ -24,9 +25,15 @@ class PayoutUseCases:
         self.session = session
 
     def get_pending_payouts(self, vendor_id: Optional[int] = None) -> List[PendingPayoutSummaryDTO]:
-        """Calculates pending payouts for vendors with delivered & cashed parcels."""
+        """Calculates balances pending remittance, including prepaid delivery fees."""
         query = self.session.query(ParcelORM).filter(
-            ParcelORM.statut.in_(["LIVRE_ENCAISSE", "CLOTURE_CAISSE"]),
+            or_(
+                ParcelORM.statut.in_(["LIVRE_ENCAISSE", "CLOTURE_CAISSE"]),
+                and_(
+                    ParcelORM.statut == "LIVRE",
+                    ParcelORM.frais_prepayes_vendeur.is_(True),
+                ),
+            ),
             ParcelORM.statut_reversement == "NON_REVERSE",
             ParcelORM.actif == 1,
         )
@@ -54,7 +61,7 @@ class PayoutUseCases:
 
             tot_merch = int(sum(p.montant_marchandise for p in v_parcels))
             tot_fees = int(sum(p.frais_livraison for p in v_parcels))
-            net = max(0, tot_merch - tot_fees)
+            net = tot_merch - tot_fees
 
             parcels_dto = [
                 PayoutParcelSummaryDTO(
@@ -132,7 +139,12 @@ class PayoutUseCases:
         tot_merch = int(sum(p.montant_marchandise for p in parcels))
         tot_fees = int(sum(p.frais_livraison for p in parcels))
         # Formula CDC 13.3: Net = Total Merch - Delivery Fees + Disputes Compensation
-        solde_net = max(0, tot_merch - tot_fees + dto.indemnisation_litiges)
+        solde_net = tot_merch - tot_fees + dto.indemnisation_litiges
+        if solde_net < 0:
+            raise BusinessRuleViolationException(
+                f"Le donneur d'ordre doit encore {abs(solde_net)} Ar de frais de livraison. "
+                "Les colis restent en attente et seront compensés par un prochain reversement."
+            )
 
         payout = VendorPayoutORM(
             reference_reversement=reference_reversement,

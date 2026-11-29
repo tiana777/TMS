@@ -290,7 +290,7 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     cy.wait(3000);
   });
 
-  it("devrait afficher Écran 04, prévisualiser le ticket thermique 80 mm et générer la synthèse WhatsApp", () => {
+  it("devrait afficher Écran 04, prévisualiser la feuille de route A4 paysage et générer la synthèse WhatsApp", () => {
     cy.visit("/dispatch");
     cy.wait(800);
 
@@ -314,25 +314,36 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la feuille de route
     cy.wait(3000);
 
-    // 1. Test Thermal Ticket 80 mm Modal
-    cy.get('[data-cy="open-thermal-btn"]').click();
-    cy.get("#thermal-ticket-receipt").should("be.visible");
-    cy.get("#thermal-ticket-receipt").within(() => {
-      cy.contains("TMS EXPRESS", { matchCase: false }).should("be.visible");
+    // 1. Test A4 landscape roadmap modal
+    cy.get('[data-cy="open-a4-roadmap-btn"]').click();
+    cy.get("#roadmap-a4-preview").should("be.visible").and("have.class", "a4-landscape-page");
+    cy.contains("Aperçu Feuille de Route A4 Paysage").should("be.visible");
+    cy.get("#roadmap-a4-preview").within(() => {
+      cy.get("h1").should("be.visible");
       cy.contains("Tsiazotafo", { matchCase: false }).should("be.visible");
       cy.contains("FEUILLE DE ROUTE LIVREUR", { matchCase: false }).should("be.visible");
-      cy.contains("TOTAL A ENCAISSER", { matchCase: false }).should("be.visible");
+      cy.contains("TOTAL À ENCAISSER PAR LE LIVREUR", { matchCase: false }).should("be.visible");
       cy.contains("56 000 Ar").should("be.visible");
-      cy.contains("0001").should("be.visible");
+      cy.get('[data-cy="roadmap-print-table"]').within(() => {
+        cy.contains("Destinataire / Téléphone").should("be.visible");
+        cy.contains("Lieu de livraison").should("be.visible");
+        cy.contains("Article / Consigne").should("be.visible");
+        cy.contains("Observation").should("be.visible");
+        cy.contains("Signature / Heure").should("be.visible");
+        cy.get("tbody tr").should("have.length", 2);
+        cy.get('[data-cy="roadmap-observation-field"]').should("have.length", 2);
+      });
+      cy.get('[data-cy="roadmap-print-parcel-201"]').should("contain", "0001").and("contain", "Rasoa Nirina");
+      cy.contains("Robe de soirée en soie").should("be.visible");
       cy.contains("Signature Livreur", { matchCase: false }).scrollIntoView().should("be.visible");
     });
-    // ⏸️ PAUSE DE 3 SECONDES : Observer le ticket thermique 80 mm prêt à l'impression
+    // ⏸️ PAUSE DE 3 SECONDES : Observer la feuille de route A4 prête à l'impression
     cy.wait(3000);
-    cy.get('[data-cy="print-thermal-btn"]').should("be.visible");
+    cy.get('[data-cy="print-a4-roadmap-btn"]').should("be.visible").and("contain", "Imprimer A4");
 
-    // Close Thermal Ticket
-    cy.get('[data-cy="close-thermal-btn"]').click();
-    cy.get("#thermal-ticket-receipt").should("not.exist");
+    // Close the A4 roadmap
+    cy.get('[data-cy="close-a4-roadmap-btn"]').click();
+    cy.get("#roadmap-a4-preview").should("not.exist");
     cy.wait(800);
 
     // 2. Test WhatsApp Modal

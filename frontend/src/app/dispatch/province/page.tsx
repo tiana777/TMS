@@ -29,7 +29,7 @@ import {
 import { ParcelHistoryModal } from "@/components/ParcelHistoryModal";
 import { AxisBadge } from "@/components/AxisBadge";
 import { OperatorBadge } from "@/components/OperatorBadge";
-import { ThermalTicket80mm } from "@/components/ThermalTicket80mm";
+import { RoadmapA4Landscape } from "@/components/RoadmapA4Landscape";
 import { WhatsAppModal } from "@/components/WhatsAppModal";
 import {
   fetchCouriers,
@@ -92,7 +92,7 @@ export default function DispatchProvincePage() {
   const [isLoadingTourDetail, setIsLoadingTourDetail] = useState<boolean>(false);
 
   // Modals
-  const [showThermalTicket, setShowThermalTicket] = useState<boolean>(false);
+  const [showRoadmapPrint, setShowRoadmapPrint] = useState<boolean>(false);
   const [showWhatsAppModal, setShowWhatsAppModal] = useState<boolean>(false);
 
   // Pagination state (Écran 03B) - 10 lignes max par page
@@ -1257,12 +1257,12 @@ export default function DispatchProvincePage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
-                      onClick={() => setShowThermalTicket(true)}
-                      data-cy="print-ticket-btn"
+                      onClick={() => setShowRoadmapPrint(true)}
+                      data-cy="open-a4-roadmap-btn"
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition-colors border border-slate-200 shadow-xs"
                     >
                       <Printer className="w-3.5 h-3.5 text-purple-600" />
-                      <span>Ticket 80 mm</span>
+                      <span>Feuille A4 paysage</span>
                     </button>
                     <button
                       onClick={() => setShowWhatsAppModal(true)}
@@ -1418,8 +1418,8 @@ export default function DispatchProvincePage() {
       )}
 
       {/* Modals Thermal Ticket & WhatsApp */}
-      {showThermalTicket && selectedTour && (
-        <ThermalTicket80mm tour={selectedTour} onClose={() => setShowThermalTicket(false)} />
+      {showRoadmapPrint && selectedTour && (
+        <RoadmapA4Landscape tour={selectedTour} onClose={() => setShowRoadmapPrint(false)} />
       )}
       {showWhatsAppModal && selectedTour && (
         <WhatsAppModal tour={selectedTour} onClose={() => setShowWhatsAppModal(false)} />

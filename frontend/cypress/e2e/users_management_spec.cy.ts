@@ -61,6 +61,29 @@ describe("Écran 10 : Référentiel - Gestion des Comptes Utilisateurs & Livreur
     // Vérification de la présence dans la table
     cy.contains(testNom).should("be.visible");
     cy.contains(testLogin).should("be.visible");
+
+    cy.contains("tr", testLogin).within(() => {
+      cy.get('[data-cy^="btn-edit-user-"]').click();
+    });
+    cy.get('[data-cy="modal-edit-user"]').should("be.visible");
+    const updatedNom = `${testNom} Modifié`;
+    cy.get('[data-cy="input-edit-user-fullname"]').clear().type(updatedNom);
+    cy.get('[data-cy="input-edit-user-email"]').clear().type(`modifie_${testEmail}`);
+    cy.get('[data-cy="btn-submit-edit-user"]').click();
+    cy.get('[data-cy="referentiel-feedback-banner"]')
+      .should("be.visible")
+      .and("contain", "mis à jour");
+    cy.contains("tr", testLogin).should("contain", updatedNom);
+
+    cy.contains("tr", testLogin).within(() => {
+      cy.get('[data-cy^="btn-archive-user-"]').click();
+    });
+    cy.get('[data-cy="modal-archive-user"]').should("contain", testLogin);
+    cy.get('[data-cy="btn-confirm-archive-user"]').click();
+    cy.get('[data-cy="referentiel-feedback-banner"]')
+      .should("be.visible")
+      .and("contain", "a été archivé");
+    cy.contains("tr", testLogin).should("contain", "Désactivé");
   });
 
   it("3. Vérification de l'onglet Livreurs dans le Référentiel", () => {

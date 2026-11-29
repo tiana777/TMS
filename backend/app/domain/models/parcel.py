@@ -103,6 +103,61 @@ class Parcel:
             return self.merchandise_amount
         return self.merchandise_amount + self.delivery_fee
 
+    def collection_split(self) -> dict[str, Money]:
+        """Split the client payment by collection location and COD/fee component."""
+        zero = Money.zero()
+        merchandise = self.merchandise_amount
+        fee = zero if self.frais_prepayes_vendeur else self.delivery_fee
+        location = self.encaissement_lieu or "LIVREUR"
+
+        split = {
+            "courier_merchandise": zero,
+            "courier_fee": zero,
+            "vendor_merchandise": zero,
+            "vendor_fee": zero,
+            "siege_merchandise": zero,
+            "siege_fee": zero,
+        }
+
+        if location == "SIEGE":
+            split["siege_merchandise"] = merchandise
+            split["siege_fee"] = fee
+        elif location == "DIRECT_VENDEUR":
+            repartition = self.repartition_vendeur or "COD_SEUL"
+            if repartition == "COD_SEUL":
+                split["vendor_merchandise"] = merchandise
+                split["courier_fee"] = fee
+            elif repartition == "FRAIS_SEUL":
+                split["courier_merchandise"] = merchandise
+                split["vendor_fee"] = fee
+            elif repartition == "TOUT_VENDEUR":
+                split["vendor_merchandise"] = merchandise
+                split["vendor_fee"] = fee
+            else:
+                raise BusinessRuleViolationException(
+                    f"Répartition d'encaissement vendeur inconnue : {repartition}"
+                )
+        elif location == "LIVREUR":
+            split["courier_merchandise"] = merchandise
+            split["courier_fee"] = fee
+        else:
+            raise BusinessRuleViolationException(
+                f"Lieu d'encaissement inconnu : {location}"
+            )
+
+        return split
+
+    @property
+    def courier_due_amount(self) -> Money:
+        """Amount this courier must remit at the dock for this parcel."""
+        if (self.encaissement_lieu or "LIVREUR") == "SIEGE":
+            return Money.zero()
+        if self.montant_encaisse_livreur is not None:
+            return self.montant_encaisse_livreur
+
+        split = self.collection_split()
+        return split["courier_merchandise"] + split["courier_fee"]
+
     def override_axis(self, new_axis: LogisticAxis) -> None:
         """Allow manual override of logistic corridor if locality is new/custom (CDC Section 5.2)."""
         if self.status not in (ParcelStatus.EN_DEPOT, ParcelStatus.ASSIGNE):
@@ -229,13 +284,22 @@ class Parcel:
         ref_str = f" - Réf: {payment_reference}" if payment_reference else ""
         method_name = payment_method.value if payment_method else "EN_LIGNE"
 
-        if prepaid_type == "ALL":
+        if prepaid_type in ("ALL", "ALL_TO_VENDOR"):
             old_total = self.total_to_collect.amount
             self.merchandise_amount = Money.zero()
-            self.delivery_fee = Money.zero()
             self.flux_type = FluxType.SIMPLE
             self.payment_method = payment_method
-            note = f"Paiement anticipé intégral {method_name}{ref_str} (COD initial {old_total} Ar neutralisé)"
+            if prepaid_type == "ALL":
+                self.delivery_fee = Money.zero()
+                note = f"Paiement anticipé intégral {method_name}{ref_str} (COD initial {old_total} Ar neutralisé)"
+            else:
+                prepaid_delivery_fee = self.delivery_fee.amount
+                self.frais_prepayes_vendeur = True
+                note = (
+                    f"Paiement intégral au cybermarchand {method_name}{ref_str} "
+                    f"(COD initial {old_total} Ar neutralisé; frais TMS à récupérer au donneur d'ordre "
+                    f"{prepaid_delivery_fee} Ar; 0 Ar à encaisser par le livreur)"
+                )
             self.observation = f"{self.observation} | {note}" if self.observation else note
         elif prepaid_type == "MERCHANDISE_ONLY":
             old_merch = self.merchandise_amount.amount

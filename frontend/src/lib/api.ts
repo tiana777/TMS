@@ -623,7 +623,7 @@ export async function updateParcelContact(
 }
 
 export interface MarkPrepaidPayload {
-  prepaid_type: "ALL" | "MERCHANDISE_ONLY" | "DELIVERY_FEE_ONLY";
+  prepaid_type: "ALL" | "ALL_TO_VENDOR" | "MERCHANDISE_ONLY";
   payment_method: string;
   payment_reference?: string;
 }

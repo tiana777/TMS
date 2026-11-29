@@ -137,6 +137,26 @@ class TestParcelEntity:
         assert parcel.total_to_collect.amount == 5000
         assert "OM-445566" in (parcel.observation or "")
 
+    def test_mark_as_prepaid_full_amount_to_cybermerchant_leaves_nothing_for_courier(self):
+        parcel = self._create_sample_parcel()
+        parcel.assign_to_courier(courier_id=5, tour_id=101)
+        parcel.start_delivery()
+
+        parcel.mark_as_prepaid(
+            prepaid_type="ALL_TO_VENDOR",
+            payment_method=PaymentMethod.MVOLA,
+            payment_reference="MV-VENDOR-123",
+        )
+
+        assert parcel.merchandise_amount.amount == 0
+        assert parcel.delivery_fee.amount == 5000
+        assert parcel.frais_prepayes_vendeur is True
+        assert parcel.total_to_collect.amount == 0
+        assert parcel.flux_type == FluxType.SIMPLE
+        assert "Paiement intégral au cybermarchand" in (parcel.observation or "")
+        assert "frais TMS à récupérer au donneur d'ordre 5000 Ar" in (parcel.observation or "")
+        assert "0 Ar à encaisser par le livreur" in (parcel.observation or "")
+
     def test_reschedule_and_reintegrate_lifecycle(self):
         parcel = self._create_sample_parcel()
         parcel.assign_to_courier(courier_id=3)

@@ -24,6 +24,9 @@ from backend.app.infrastructure.persistence.models import (
     ParcelStatusHistoryORM,
     CashCollectionORM,
 )
+from backend.app.infrastructure.database.seed_cash_journal_test_data import (
+    seed_cash_journal_test_parcels,
+)
 from backend.app.infrastructure.security.auth import hash_password
 
 
@@ -1227,8 +1230,10 @@ def run_reset_and_seed():
 
             total_inserted += 1
 
+        seed_cash_journal_test_parcels(db)
         db.commit()
         print(f"-> {total_inserted} colis réels insérés avec succès.")
+        print("-> 2 colis de test ajoutés à l'historique des encaissements au siège.")
 
         # =====================================================================
         # ÉTAPE 8 : RECALCUL DES TOTAUX DES TOURNÉES

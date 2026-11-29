@@ -44,6 +44,8 @@ import {
   updatePartner,
   deletePartner,
   createUser,
+  updateUser,
+  deleteUser,
   deleteAxis,
   fetchAxes,
   fetchCouriers,
@@ -71,6 +73,15 @@ export default function ReferentielPage() {
   const [userRoleFilter, setUserRoleFilter] = useState<string>("ALL");
   const [userSearchQuery, setUserSearchQuery] = useState<string>("");
   const [isAddUserModalOpen, setIsAddUserModalOpen] = useState<boolean>(false);
+  const [editingUser, setEditingUser] = useState<UserItem | null>(null);
+  const [archivingUser, setArchivingUser] = useState<UserItem | null>(null);
+  const [editUserForm, setEditUserForm] = useState({
+    nom_complet: "",
+    email: "",
+    role: "RECEPTIONNISTE",
+    assigned_flux: "",
+    password: "",
+  });
   const [newUserForm, setNewUserForm] = useState({
     username: "",
     nom_complet: "",
@@ -376,7 +387,6 @@ export default function ReferentielPage() {
         assigned_flux: "",
         password: "",
       });
-      setTimeout(() => setFeedbackMessage(null), 4000);
     } catch (err: any) {
       alert(err.message || "Erreur lors de la création de l'utilisateur.");
     } finally {
@@ -395,6 +405,81 @@ export default function ReferentielPage() {
       setTimeout(() => setFeedbackMessage(null), 4000);
     } catch (err: any) {
       alert(err.message || "Erreur lors du changement de statut de l'utilisateur.");
+    }
+  }
+
+  function openEditUser(userItem: UserItem) {
+    setEditingUser(userItem);
+    setEditUserForm({
+      nom_complet: userItem.nom_complet,
+      email: userItem.email,
+      role: userItem.role,
+      assigned_flux: userItem.assigned_flux || "",
+      password: "",
+    });
+  }
+
+  async function handleUpdateUserSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingUser) return;
+
+    if (!editUserForm.nom_complet.trim() || !editUserForm.email.trim()) {
+      setFeedbackMessage({ type: "error", text: "Le nom complet et l'adresse email sont obligatoires." });
+      return;
+    }
+    if (editUserForm.password && editUserForm.password.length < 4) {
+      setFeedbackMessage({ type: "error", text: "Le nouveau mot de passe doit comporter au moins 4 caractères." });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const updated = await updateUser(editingUser.id, {
+        nom_complet: editUserForm.nom_complet.trim(),
+        email: editUserForm.email.trim(),
+        role: editUserForm.role,
+        assigned_flux: editUserForm.role === "RECEPTIONNISTE" ? editUserForm.assigned_flux : "",
+        ...(editUserForm.password ? { password: editUserForm.password } : {}),
+      });
+      setUsers((prev) => prev.map((user) => (user.id === updated.id ? updated : user)));
+      setFeedbackMessage({
+        type: "success",
+        text: `Utilisateur ${updated.username} mis à jour avec succès.`,
+      });
+      setEditingUser(null);
+      setTimeout(() => setFeedbackMessage(null), 4000);
+    } catch (err: any) {
+      setFeedbackMessage({
+        type: "error",
+        text: err.message || "Erreur lors de la mise à jour de l'utilisateur.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleArchiveUser() {
+    if (!archivingUser) return;
+
+    setSubmitting(true);
+    try {
+      await deleteUser(archivingUser.id);
+      setUsers((prev) =>
+        prev.map((user) => user.id === archivingUser.id ? { ...user, actif: false } : user)
+      );
+      setFeedbackMessage({
+        type: "success",
+        text: `Le compte ${archivingUser.username} a été archivé. Son historique est conservé.`,
+      });
+      setArchivingUser(null);
+      setTimeout(() => setFeedbackMessage(null), 4000);
+    } catch (err: any) {
+      setFeedbackMessage({
+        type: "error",
+        text: err.message || "Erreur lors de l'archivage du compte.",
+      });
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -1446,7 +1531,11 @@ export default function ReferentielPage() {
                           : { label: "Livreur", color: "bg-amber-50 text-amber-700 border-amber-200" };
 
                       return (
-                        <tr key={u.id} className="hover:bg-slate-50/60 transition">
+                        <tr
+                          key={u.id}
+                          data-cy={`user-row-${u.id}`}
+                          className="hover:bg-slate-50/60 transition"
+                        >
                           <td className="py-2.5 px-3">
                             <div className="flex items-center gap-2">
                               <div className="w-7 h-7 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center font-bold text-slate-700 text-xs">
@@ -1486,17 +1575,43 @@ export default function ReferentielPage() {
                           </td>
                           <td className="py-2.5 px-3 text-right">
                             {canManage && (
-                              <button
-                                onClick={() => handleToggleUser(u)}
-                                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition ${
-                                  u.actif
-                                    ? "text-rose-600 border-rose-200 hover:bg-rose-50"
-                                    : "text-emerald-600 border-emerald-200 hover:bg-emerald-50"
-                                }`}
-                                title={u.actif ? "Désactiver ce compte" : "Activer ce compte"}
-                              >
-                                {u.actif ? "Désactiver" : "Activer"}
-                              </button>
+                              <div className="flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditUser(u)}
+                                  data-cy={`btn-edit-user-${u.id}`}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50 transition"
+                                  title="Modifier les informations du compte"
+                                >
+                                  <Edit2 className="w-3 h-3" />
+                                  Modifier
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleUser(u)}
+                                  data-cy={`btn-toggle-user-${u.id}`}
+                                  className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition ${
+                                    u.actif
+                                      ? "text-rose-600 border-rose-200 hover:bg-rose-50"
+                                      : "text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                                  }`}
+                                  title={u.actif ? "Désactiver ce compte" : "Activer ce compte"}
+                                >
+                                  {u.actif ? "Désactiver" : "Activer"}
+                                </button>
+                                {currentUserRole === "SUPER_ADMIN" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setArchivingUser(u)}
+                                    data-cy={`btn-archive-user-${u.id}`}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 transition"
+                                    title="Archiver ce compte en conservant son historique"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    Archiver
+                                  </button>
+                                )}
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -2838,6 +2953,164 @@ export default function ReferentielPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {editingUser && (
+        <div
+          data-cy="modal-edit-user"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Modifier le compte</h3>
+                <p className="text-[11px] text-slate-500">@{editingUser.username}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                data-cy="btn-close-edit-user"
+                className="text-slate-400 hover:text-slate-700 text-sm p-1"
+                aria-label="Fermer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateUserSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Nom complet</label>
+                <input
+                  required
+                  value={editUserForm.nom_complet}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, nom_complet: e.target.value })}
+                  data-cy="input-edit-user-fullname"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Email professionnel</label>
+                <input
+                  type="email"
+                  required
+                  value={editUserForm.email}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, email: e.target.value })}
+                  data-cy="input-edit-user-email"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">Rôle système</label>
+                <select
+                  value={editUserForm.role}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, role: e.target.value })}
+                  data-cy="select-edit-user-role"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none bg-white"
+                >
+                  <option value="RECEPTIONNISTE">Réceptionniste de Quai</option>
+                  <option value="SUPERVISEUR">Superviseur Dispatcher</option>
+                  <option value="SUPER_ADMIN">Super Administrateur</option>
+                  <option value="LIVREUR">Livreur (Compte Terrain)</option>
+                </select>
+              </div>
+
+              {editUserForm.role === "RECEPTIONNISTE" && (
+                <div>
+                  <label className="block text-slate-700 font-semibold mb-1">Flux assigné</label>
+                  <select
+                    value={editUserForm.assigned_flux}
+                    onChange={(e) => setEditUserForm({ ...editUserForm, assigned_flux: e.target.value })}
+                    data-cy="select-edit-user-flux"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none bg-white"
+                  >
+                    <option value="">Tous les flux (Polyvalent)</option>
+                    <option value="STANDARD">STANDARD (Simple)</option>
+                    <option value="COD">COD (Contre-Remboursement)</option>
+                    <option value="PROVINCE">PROVINCE (Gares & Coopératives)</option>
+                    <option value="SAV_RETOUR">SAV & Retours</option>
+                    <option value="B2B">B2B (Entreprises)</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Nouveau mot de passe <span className="font-normal text-slate-400">(facultatif)</span>
+                </label>
+                <input
+                  type="password"
+                  minLength={4}
+                  value={editUserForm.password}
+                  onChange={(e) => setEditUserForm({ ...editUserForm, password: e.target.value })}
+                  data-cy="input-edit-user-password"
+                  placeholder="Laisser vide pour conserver l'actuel"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-3.5 py-1.5 font-medium text-xs text-slate-600 hover:text-slate-900"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  data-cy="btn-submit-edit-user"
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-xs rounded-lg"
+                >
+                  {submitting ? "Enregistrement..." : "Enregistrer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {archivingUser && (
+        <div
+          data-cy="modal-archive-user"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+            <div className="flex items-start gap-3">
+              <span className="p-2 bg-rose-50 text-rose-600 rounded-lg">
+                <AlertTriangle className="w-5 h-5" />
+              </span>
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Archiver ce compte ?</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Le compte <strong>@{archivingUser.username}</strong> ne pourra plus se connecter.
+                  Les données opérationnelles et l&apos;historique associé seront conservés.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setArchivingUser(null)}
+                data-cy="btn-cancel-archive-user"
+                className="px-3.5 py-1.5 font-medium text-xs text-slate-600 hover:text-slate-900"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={handleArchiveUser}
+                disabled={submitting}
+                data-cy="btn-confirm-archive-user"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-semibold text-xs rounded-lg"
+              >
+                {submitting ? "Archivage..." : "Archiver le compte"}
+              </button>
+            </div>
           </div>
         </div>
       )}

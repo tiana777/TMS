@@ -1,6 +1,7 @@
 """Parcel Application Use Cases according to Clean Architecture."""
 
 from datetime import datetime
+import re
 from typing import List, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -36,6 +37,19 @@ class ParcelUseCases:
     def __init__(self, db: Session):
         self.db = db
         self.repo = PostgresParcelRepository(db)
+
+    @staticmethod
+    def _extract_payment_reference(observation: Optional[str]) -> Optional[str]:
+        if not observation:
+            return None
+        references = re.findall(
+            r"\bRéf\s*:\s*(.*?)(?=\s+\(|[;|\r\n]|$)",
+            observation,
+            flags=re.IGNORECASE,
+        )
+        if not references:
+            return None
+        return references[-1].strip() or None
 
     def _to_response_dto(self, p: Parcel, include_history: bool = False) -> ParcelResponseDTO:
         sender_phone_digits = p.sender_phone.raw_digits if p.sender_phone else None
@@ -77,6 +91,7 @@ class ParcelUseCases:
             courier_id=p.courier_id,
             tour_id=p.tour_id,
             payment_method=p.payment_method.value if p.payment_method else None,
+            payment_reference=self._extract_payment_reference(p.observation),
             reschedule_date=p.reschedule_date,
             incident_reason=p.incident_reason,
             partner_name=p.partner_name,
@@ -397,6 +412,29 @@ class ParcelUseCases:
         if dto.montant_encaisse_vendeur is not None:
             parcel.montant_encaisse_vendeur = Money(dto.montant_encaisse_vendeur)
 
+        if target_status in (ParcelStatus.ENCAISSE, ParcelStatus.LIVRE_ENCAISSE):
+            split = parcel.collection_split()
+            courier_amount = split["courier_merchandise"] + split["courier_fee"]
+            vendor_amount = split["vendor_merchandise"] + split["vendor_fee"]
+
+            if (
+                dto.montant_encaisse_livreur is not None
+                and Money(dto.montant_encaisse_livreur) != courier_amount
+            ):
+                raise BusinessRuleViolationException(
+                    "Le montant attribué au livreur ne correspond pas au lieu et à la répartition COD/frais."
+                )
+            if (
+                dto.montant_encaisse_vendeur is not None
+                and Money(dto.montant_encaisse_vendeur) != vendor_amount
+            ):
+                raise BusinessRuleViolationException(
+                    "Le montant attribué à l'expéditeur ne correspond pas au lieu et à la répartition COD/frais."
+                )
+
+            parcel.montant_encaisse_livreur = courier_amount
+            parcel.montant_encaisse_vendeur = vendor_amount
+
         # Persist updated parcel
         saved = self.repo.save(parcel)
 
@@ -574,6 +612,7 @@ class ParcelUseCases:
                 or_(
                     ParcelORM.date_reception == date_str,
                     TourORM.date_tournee == date_str,
+                    ParcelORM.date_report == date_str,
                 )
             )
         if tour_id is not None:
