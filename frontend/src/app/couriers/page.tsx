@@ -117,6 +117,7 @@ export default function CouriersManagementPage() {
 
   const isAdmin = currentUserRole === "SUPER_ADMIN";
   const isSuperviseur = currentUserRole === "SUPERVISEUR";
+  const canManageCourier = isAdmin || isSuperviseur;
 
   // Sync role from localStorage / HeaderUserRole events
   useEffect(() => {
@@ -349,7 +350,7 @@ export default function CouriersManagementPage() {
   };
 
   const handleToggleStatus = async (courier: Courier) => {
-    if (!isAdmin) {
+    if (!canManageCourier) {
       showNotification(
         "error",
         "Action refusée : Seule la Direction (Super Admin) peut activer ou désactiver un coursier."
@@ -773,10 +774,9 @@ export default function CouriersManagementPage() {
                     </button>
                   </div>
 
-                  {/* Contractual / Governance actions: Super Admin ONLY */}
+                  {/* Statut : Superviseur et Super Admin. Contrat/archivage : Super Admin. */}
                   <div className="flex items-center gap-1">
-                    {isAdmin ? (
-                      <>
+                    {isAdmin && (
                         <button
                           data-cy={`btn-edit-contract-${courier.id}`}
                           onClick={() => handleOpenEditModal(courier)}
@@ -785,7 +785,8 @@ export default function CouriersManagementPage() {
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-
+                    )}
+                    {canManageCourier && (
                         <button
                           data-cy={`btn-toggle-status-${courier.id}`}
                           onClick={() => handleToggleStatus(courier)}
@@ -798,7 +799,8 @@ export default function CouriersManagementPage() {
                         >
                           {courier.active ? <XCircle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                         </button>
-
+                    )}
+                    {isAdmin && (
                         <button
                           data-cy={`btn-delete-courier-${courier.id}`}
                           onClick={() => handleDeleteCourier(courier)}
@@ -807,8 +809,8 @@ export default function CouriersManagementPage() {
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      </>
-                    ) : (
+                    )}
+                    {!canManageCourier && (
                       <span
                         data-cy={`locked-admin-tools-${courier.id}`}
                         className="flex items-center gap-1 text-[10px] text-slate-400 px-2 py-1 bg-slate-50 rounded border border-slate-200"

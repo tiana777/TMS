@@ -8,7 +8,7 @@ describe("Écran 04 : Gestion de la Flotte & Livreurs (CDC 11.5) - RBAC & Logiqu
     });
   });
 
-  it("1. Devrait appliquer strictement les restrictions du profil SUPERVISEUR (Actions Opérationnelles autorisées, Contractuelles verrouillées)", () => {
+  it("1. Devrait permettre au SUPERVISEUR de gérer les livreurs", () => {
     // Vérification du badge de rôle
     cy.get('[data-cy="role-badge-indicator"]').should("contain", "Superviseur Logistique");
     cy.get('[data-cy="rbac-explanation-card"]').should("contain", "Habilitations Opérationnelles Superviseur");
@@ -18,8 +18,10 @@ describe("Écran 04 : Gestion de la Flotte & Livreurs (CDC 11.5) - RBAC & Logiqu
     cy.get('[data-cy="btn-open-create-courier-disabled"]').click();
     cy.get('[data-cy="alert-error"]').should("be.visible").and("contain", "réservée à la Direction");
 
-    // Cadenas présent sur les outils d'administration
-    cy.get('[data-cy^="locked-admin-tools-"]').first().should("be.visible");
+    // La désactivation est disponible ; contrat et archivage restent Direction.
+    cy.get('[data-cy^="btn-edit-contract-"]').should("not.exist");
+    cy.get('[data-cy^="btn-toggle-status-"]').first().should("be.visible");
+    cy.get('[data-cy^="btn-delete-courier-"]').should("not.exist");
 
     // Action opérationnelle 1 : Réaffecter l'Axe de tournée
     cy.get('[data-cy^="btn-reassign-axis-"]').first().click();

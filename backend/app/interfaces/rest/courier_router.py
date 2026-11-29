@@ -53,8 +53,9 @@ def update_courier_profile(
 ):
     try:
         use_cases = CourierUseCases(db)
-        is_admin = (current_user.role == "SUPER_ADMIN")
-        return use_cases.update_courier_profile(courier_id, dto, is_admin=is_admin)
+        return use_cases.update_courier_profile(
+            courier_id, dto, is_admin=(current_user.role == "SUPER_ADMIN")
+        )
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
