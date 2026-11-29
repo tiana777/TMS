@@ -53,11 +53,19 @@ echo [1/3] [DEJA ACTIF] Le Backend FastAPI tourne deja sur le port 8000.
 netstat -ano | findstr /R /C:":3000 .*LISTENING" >nul 2>&1
 if not errorlevel 1 goto frontend_deja_actif
 
-:: Verification du build de production Next.js
-if exist "frontend\.next\prerender-manifest.json" goto lancer_prod
+:: Vérification du build de production Next.js.
+:: Rebuild automatique si le build est absent ou plus ancien que le code frontend.
+set "NEEDS_BUILD=0"
+if not exist "frontend\.next\BUILD_ID" set "NEEDS_BUILD=1"
+if "%NEEDS_BUILD%"=="0" for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "$build=(Get-Item 'frontend\.next\BUILD_ID').LastWriteTime; $latest=Get-ChildItem 'frontend' -Recurse -File ^| Where-Object { $_.FullName -notmatch '\\(node_modules|\.next)\\' } ^| Sort-Object LastWriteTime -Descending ^| Select-Object -First 1; if ($latest -and $latest.LastWriteTime -gt $build) { '1' } else { '0' }"`) do set "NEEDS_BUILD=%%a"
+if "%NEEDS_BUILD%"=="0" goto lancer_prod
 echo [INFO] Build de production requis : compilation Next.js en cours...
 cd /d "%~dp0\frontend"
 call npm run build
+if errorlevel 1 (
+    echo [ERREUR] La compilation Next.js a échoué. Le frontend ne sera pas lancé.
+    exit /b 1
+)
 cd /d "%~dp0"
 
 :lancer_prod
