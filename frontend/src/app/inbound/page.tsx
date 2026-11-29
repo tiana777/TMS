@@ -182,7 +182,7 @@ export default function InboundPage() {
     if (newVendorPhone.trim()) {
       const phoneDetect = detectMalagasyPhone(newVendorPhone);
       if (!phoneDetect.isValid) {
-        setNewVendorError("Numéro de téléphone malgache invalide (10 chiffres : 032, 033, 034, 035, 036, 037, 038) ou laissez vide.");
+        setNewVendorError("Numéro malgache invalide (10 chiffres : Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035) ou laissez vide.");
         return;
       }
     }
@@ -780,7 +780,7 @@ export default function InboundPage() {
     }
     if (senderPhone && !senderPhoneDetect.isValid) {
       setErrorMessage(
-        `Numéro de téléphone expéditeur invalide (${senderPhone}). Requis : 10 chiffres malgaches valides (032, 033, 034, 035, 036, 037, 038).`
+        `Numéro de téléphone expéditeur invalide (${senderPhone}). Requis : 10 chiffres malgaches valides (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035).`
       );
       return;
     }
@@ -794,7 +794,7 @@ export default function InboundPage() {
         setErrorMessage(
           `Ligne #${i + 1} : Numéro de téléphone destinataire invalide (${
             r.recipientPhone || "vide"
-          }). Requis : 10 chiffres malgaches valides (032, 033, 034, 035, 036, 037, 038).`
+          }). Requis : 10 chiffres malgaches valides (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035).`
         );
         return;
       }

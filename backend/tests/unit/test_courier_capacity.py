@@ -32,4 +32,4 @@ class TestCourierCapacityRules:
             delivery_fee=Money(3000),
         )
         assert p.recipient_name == "Client"
-        assert p.recipient_phone.operator.value == "TELMA"
+        assert p.recipient_phone.operator.value == "AIRTEL"

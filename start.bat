@@ -42,7 +42,7 @@ netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul 2>&1
 if not errorlevel 1 goto backend_deja_actif
 
 echo [1/3] Lancement du Backend FastAPI sur le port 8000...
-start "TMS EXPRESS - Backend" cmd /k "title TMS EXPRESS - Backend && cd /d "%~dp0" && set PYTHONPATH=. && backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+start "TMS EXPRESS - Backend" /D "%~dp0" cmd /k "title TMS EXPRESS - Backend && set PYTHONPATH=. && backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
 goto check_frontend
 
 :backend_deja_actif
@@ -62,7 +62,7 @@ cd /d "%~dp0"
 
 :lancer_prod
 echo [2/3] Lancement du Frontend Next.js (Mode Serveur Production) sur le port 3000...
-start "TMS EXPRESS - Frontend" cmd /k "title TMS EXPRESS - Frontend && cd /d "%~dp0\frontend" && set "NODE_OPTIONS=--max-old-space-size=4096" && npm run start"
+start "TMS EXPRESS - Frontend" /D "%~dp0frontend" cmd /k "title TMS EXPRESS - Frontend && set NODE_OPTIONS=--max-old-space-size=4096 && npm run start"
 goto wait_servers
 
 :frontend_deja_actif

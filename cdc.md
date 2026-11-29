@@ -815,7 +815,7 @@ flowchart TD
 | **Consultation & Filtres Flotte** | **Autorisé** | **Autorisé** | Recherche multi-critères (nom, téléphone, moto, axe indicatif, statut). |
 | **Axe Logistique Assigné (Optionnel)** | **Autorisé** | **Autorisé** | Flotte mutualisée : les livreurs ne sont pas affectés rigidement aux axes. L'axe sert d'orientation indicative modifiable par le superviseur. |
 | **Ajustement Capacité Quotidienne (Anti-Surcharge)** | **Autorisé** | **Autorisé** | Permet d'adapter le plafond de colis (de 5 à 30 max strict) selon les flux ou les conditions météo. Tout dépassement de 30 colis est interdit. |
-| **Création d'un Nouveau Livreur** | *Strictement Interdit* (🔒) | **Exclusif** | Exige la validation du numéro de téléphone malgache (032, 033, 034, 037, 038) et l'enregistrement de la caution. |
+| **Création d'un Nouveau Livreur** | *Strictement Interdit* (🔒) | **Exclusif** | Exige la validation du numéro de téléphone malgache (Telma/Yas Mobile : 036/038, Orange : 032/037, Airtel : 033/034/035) et l'enregistrement de la caution. |
 | **Gestion Caution de Garantie (Ar)** | *Lecture Seule* (🔒) | **Modification Libre** | Montant garanti bloqué pour couvrir les sinistres ou déficits COD non résolus (Table `livreurs.caution_garantie`). |
 | **Modification Contrat (Nom, Phone, Moto)** | *Interdit* (🔒) | **Exclusif** | Protège l'identité juridique et les coordonnées officielles du livreur contre les modifications fortuites. |
 | **Bascule Actif / Inactif (Statut)** | *Interdit* (🔒) | **Exclusif** | Bloqué si le livreur a une tournée active en cours (`EN_COURS`). |
@@ -1100,7 +1100,7 @@ $$\text{Solde Net Vendeur} = \sum_{c \in \text{Colis Livrés}} \text{Montant Mar
 La conformité logicielle du système est validée par une suite d'intégration continue de tests automatisés couvrant l'ensemble des scénarios critiques :
 1.  **Tests de Performance Livreurs :** Vérification mathématique du calcul des 5 KPIs, validation du score consolidé sur 100 points et attribution exacte des paliers Or, Argent, Bronze et Alerte.
 2.  **Tests des Dettes et Litiges :** Simulation des 10 cas de litiges (déficits COD, faux billets, marchandise brisée, perte en route, litige gare), vérification du plafonnement légal de retenue sur salaire (maximum 30% du salaire net) et traçabilité de l'amortissement de la dette.
-3.  **Tests de Validation des Téléphones Malgaches :** Contrôle des préfixes 032, 033, 034, 037, 038 et rejet strict des numéros invalides.
+3.  **Tests de Validation des Téléphones Malgaches :** Contrôle des préfixes Telma/Yas Mobile (036/038), Orange (032/037), Airtel (033/034/035) et rejet strict des numéros invalides.
 4.  **Tests de Détection Géographique des 8 Axes :** Orientation prioritaire vers `AXE_PROVINCE` pour toutes les villes régionales et gares routières.
 5.  **Tests de la Machine à États (FSM) :** Vérification de l'interdiction stricte des transitions illégales et validation des données obligatoires pour chaque statut.
 

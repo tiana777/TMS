@@ -14,17 +14,17 @@ class Operator(str, Enum):
 
 # Prefix mapping according to Malagasy telecommunication regulation & CDC
 PREFIX_OPERATOR_MAP = {
-    "034": Operator.TELMA,
+    "034": Operator.AIRTEL,
     "038": Operator.TELMA,
-    "035": Operator.TELMA,
+    "035": Operator.AIRTEL,
+    "036": Operator.TELMA,
     "032": Operator.ORANGE,
     "037": Operator.ORANGE,
     "033": Operator.AIRTEL,
-    "036": Operator.AIRTEL,
 }
 
-# Strict 10-digit Malagasy phone regex: starts with 03 followed by 2, 3, 4, 5, 6, 7, 8 and 7 digits
-MALAGASY_PHONE_REGEX = re.compile(r"^03([2345678])\d{7}$")
+# Strict 10-digit Malagasy phone regex: supported prefixes 032-038 and 7 following digits
+MALAGASY_PHONE_REGEX = re.compile(r"^03[2-8]\d{7}$")
 
 
 @dataclass(frozen=True)
@@ -33,9 +33,9 @@ class PhoneNumber:
     
     Format: Exactly 10 digits starting with 03.
     Operators supported:
-      - Telma: 034, 038
+      - Telma / Yas Mobile: 036, 038
       - Orange: 032, 037
-      - Airtel: 033
+      - Airtel: 033, 034, 035
     """
     raw_digits: str
     operator: Operator
@@ -75,7 +75,7 @@ class PhoneNumber:
         if not MALAGASY_PHONE_REGEX.match(cleaned):
             prefix = cleaned[:3]
             raise InvalidPhoneNumberException(
-                f"Préfixe opérateur inconnu '{prefix}'. Les préfixes autorisés sont Telma (034, 038), Orange (032, 037), Airtel (033)."
+                f"Préfixe opérateur inconnu '{prefix}'. Les préfixes autorisés sont Telma/Yas Mobile (036, 038), Orange (032, 037), Airtel (033, 034, 035)."
             )
 
         prefix = cleaned[:3]

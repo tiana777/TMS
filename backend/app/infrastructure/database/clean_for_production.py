@@ -5,7 +5,7 @@ Configuration demandée par l'utilisateur :
 - 0 Tournées au départ (vierge)
 - 0 Dettes, litiges, encaissements ou reversements
 - 0 Expéditeurs / Donneurs d'ordre au départ (créés à la volée dès l'arrivée de colis réels ou via CRM)
-- 10 livreurs opérationnels dans la flotte, avec un seul compte de connexion LIVREUR
+- 1 livreur opérationnel dans la flotte, avec un seul compte de connexion LIVREUR
 - 4 comptes de connexion, un par rôle :
   * 1 Super Admin : admin
   * 1 Superviseur : superviseur
@@ -49,6 +49,15 @@ def clean_database_for_production():
     print("0. Initialisation des tables & modèles de données...")
     Base.metadata.create_all(bind=engine)
     print("   ✓ Schéma des tables PostgreSQL prêt.")
+
+    # create_all() ne modifie pas les tables déjà existantes. Cette colonne
+    # est lue par apply_real_axes_migration() avant la purge : elle doit donc
+    # être ajoutée avant toute requête ORM sur colis.
+    with engine.begin() as conn:
+        conn.execute(text(
+            "ALTER TABLE colis ADD COLUMN IF NOT EXISTS "
+            "frais_prepayes_vendeur BOOLEAN DEFAULT FALSE NOT NULL;"
+        ))
 
     db = SessionLocal()
     try:
@@ -203,7 +212,7 @@ def clean_database_for_production():
             },
         ]
 
-        # Flotte des 10 livreurs opérationnels (polyvalents, aucun axe fixe par défaut)
+        # Un livreur opérationnel au démarrage (polyvalent, aucun axe fixe par défaut)
         production_couriers = [
             {
                 "id": 1,
@@ -212,87 +221,6 @@ def clean_database_for_production():
                 "type_vehicule": "Scooter 110cc",
                 "caution_garantie": 150000.0,
                 "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 2,
-                "nom": "Rabe Michel",
-                "telephone": "0321234502",
-                "type_vehicule": "Moto 125cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 3,
-                "nom": "Randria Paul",
-                "telephone": "0331234503",
-                "type_vehicule": "Moto 125cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 4,
-                "nom": "Razafindrakoto Hery",
-                "telephone": "0341234504",
-                "type_vehicule": "Scooter 110cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 5,
-                "nom": "Andriantsitohaina Tojo",
-                "telephone": "0321234505",
-                "type_vehicule": "Moto 150cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 6,
-                "nom": "Rajaonarivelo Faly",
-                "telephone": "0331234506",
-                "type_vehicule": "Moto Trail 150cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 7,
-                "nom": "Ramanantsoa Eric",
-                "telephone": "0341234507",
-                "type_vehicule": "Moto 125cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 8,
-                "nom": "Rasolofo Nary",
-                "telephone": "0321234508",
-                "type_vehicule": "Moto Cross 150cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 9,
-                "nom": "Rakotomalala Luc",
-                "telephone": "0331234509",
-                "type_vehicule": "Moto 125cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-            },
-            {
-                "id": 10,
-                "nom": "Andrianarivo Patrick (Navette Gares)",
-                "telephone": "0341234510",
-                "type_vehicule": "Navette Fourgonnette",
-                "caution_garantie": 300000.0,
-                "capacite_max_colis": 60,
                 "assigned_axis": None,
             },
         ]
@@ -341,7 +269,7 @@ def clean_database_for_production():
         # ---------------------------------------------------------------------
         # 4.B FLOTTE DES LIVREURS OPÉRATIONNELS (TABLE livreurs)
         # ---------------------------------------------------------------------
-        print("\n4.B Synchronisation des 10 livreurs opérationnels dans la flotte...")
+        print(f"\n4.B Synchronisation de {len(production_couriers)} livreur opérationnel dans la flotte...")
         for c_data in production_couriers:
             courier = db.query(CourierORM).filter(CourierORM.id == c_data["id"]).first()
             if not courier:
@@ -365,9 +293,9 @@ def clean_database_for_production():
                 courier.assigned_axis = c_data["assigned_axis"]
                 courier.actif = 1
         db.commit()
-        db.execute(text("SELECT setval('livreurs_id_seq', 10, true);"))
+        db.execute(text("SELECT setval('livreurs_id_seq', 1, true);"))
         db.commit()
-        print(f"   ✓ {len(production_couriers)} livreurs opérationnels avec motos, cautions et axes configurés.")
+        print(f"   ✓ {len(production_couriers)} livreur opérationnel avec moto, caution et axe configurés.")
 
         # ---------------------------------------------------------------------
         # 5. CONTRÔLE DES PARAMÈTRES D'ENTREPRISE ET MENTIONS LÉGALES
@@ -410,14 +338,14 @@ def clean_database_for_production():
         print(f" • Colis en base                 : {colis_count} (Vierge - 0 colis)")
         print(f" • Tournées actives              : {tour_count} (Vierge - 0 tournée)")
         print(f" • Dettes / Litiges              : 0 Ar")
-        print(f" • Flotte Livreurs               : {courier_count} (10 Livreurs opérationnels)")
+        print(f" • Flotte Livreurs               : {courier_count} (1 livreur opérationnel)")
         print(f" • Expéditeurs Référencés        : {vendor_count} (Créés à l'ingestion / CRM)")
         print(f" • Comptes de connexion          : {user_count} (1 Super Admin, 1 Superviseur, 1 Réceptionniste, 1 Livreur)")
         print(f" • Axes logistiques              : {axis_count} (Urbains & Province)")
         print(f" • Zones & Tarifs référencés     : {zone_count}")
         print(f" • Gares & Partenaires Province  : {partner_count}")
         print("=======================================================================")
-        print("  🎉 BASE DE PRODUCTION PRÊTE AVEC AXES, AGENTS ET LIVREURS !          ")
+        print("  🎉 BASE DE PRODUCTION PRÊTE AVEC AXES, AGENTS ET LIVREUR !           ")
         print("=======================================================================\n")
 
     except Exception as e:

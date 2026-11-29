@@ -131,7 +131,7 @@ def step_2_configure_network_and_env(args):
         database_url = args.db_url.strip()
     elif args.auto:
         database_url = default_db_url
-        print(f"   • Mode automatique : Base de données par défaut ({database_url})")
+        print("   • Mode automatique : utilisation de la configuration de base existante.")
     else:
         print("\n   Configuration de la base de données PostgreSQL :")
         try:
@@ -220,19 +220,29 @@ def step_4_init_database(py_exe, args, database_url=None):
             candidate_urls.append(auto_url)
 
     connected = False
-    for candidate in candidate_urls:
+    for attempt, candidate in enumerate(candidate_urls, start=1):
+        print(
+            f"   • Tentative PostgreSQL {attempt}/{len(candidate_urls)} "
+            "(initialisation limitée à 60 secondes)...",
+            flush=True,
+        )
         env_copy = os.environ.copy()
         env_copy["PYTHONPATH"] = str(ROOT_DIR)
         env_copy["DATABASE_URL"] = candidate
 
-        res = subprocess.run(
-            f'"{py_exe}" -m {clean_script}',
-            cwd=str(ROOT_DIR),
-            shell=True,
-            env=env_copy,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            res = subprocess.run(
+                [str(py_exe), "-m", clean_script],
+                cwd=str(ROOT_DIR),
+                env=env_copy,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        except subprocess.TimeoutExpired:
+            print("   ⚠️ Délai dépassé après 60 secondes. Arrêt pour éviter de relancer le nettoyage.")
+            return False
+
         if res.returncode == 0:
             print("   ✓ Base de données initialisée avec succès.")
             backend_env_path = BACKEND_DIR / ".env"
@@ -247,6 +257,7 @@ def step_4_init_database(py_exe, args, database_url=None):
                             f.write(l)
             connected = True
             break
+        print("   ⚠️ Connexion ou initialisation échouée pour cette configuration.")
 
     if not connected:
         print("\n   ⚠️ Échec de connexion avec les mots de passe par défaut (root, postgres, admin).")
@@ -258,12 +269,19 @@ def step_4_init_database(py_exe, args, database_url=None):
                 env_copy = os.environ.copy()
                 env_copy["PYTHONPATH"] = str(ROOT_DIR)
                 env_copy["DATABASE_URL"] = manual_url
-                res = subprocess.run(
-                    f'"{py_exe}" -m {clean_script}',
-                    cwd=str(ROOT_DIR),
-                    shell=True,
-                    env=env_copy,
-                )
+                print("   • Dernière tentative avec le mot de passe fourni (60 secondes maximum)...", flush=True)
+                try:
+                    res = subprocess.run(
+                        [str(py_exe), "-m", clean_script],
+                        cwd=str(ROOT_DIR),
+                        env=env_copy,
+                        capture_output=True,
+                        text=True,
+                        timeout=60,
+                    )
+                except subprocess.TimeoutExpired:
+                    print("   ⚠️ Délai dépassé : vérifiez que PostgreSQL est démarré et accessible.")
+                    return False
                 if res.returncode == 0:
                     print("   ✓ Base de données initialisée avec succès.")
                     backend_env_path = BACKEND_DIR / ".env"
@@ -277,6 +295,8 @@ def step_4_init_database(py_exe, args, database_url=None):
                                 else:
                                     f.write(l)
                     manual_connected = True
+                else:
+                    print("   ⚠️ La connexion ou l'initialisation a échoué avec ce mot de passe.")
         except (EOFError, KeyboardInterrupt):
             pass
         return manual_connected

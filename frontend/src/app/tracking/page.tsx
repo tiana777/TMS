@@ -52,7 +52,6 @@ import {
   formatMalagasyPhone,
   isValidMalagasyPhone,
   sanitizePhoneInput,
-  MALAGASY_PHONE_REGEX,
 } from "../../lib/phone";
 import { getTodayDateString, getTomorrowDateString } from "../../lib/date";
 
@@ -2594,10 +2593,10 @@ export default function TrackingPage() {
                     Attendu :{" "}
                     <strong>
                       {selectedPaymentMethod === "MVOLA"
-                        ? "Telma (034, 038)"
+                        ? "Telma / Yas Mobile (036, 038)"
                         : selectedPaymentMethod === "ORANGE_MONEY"
                         ? "Orange (032, 037)"
-                        : "Airtel (033)"}
+                        : "Airtel (033, 034, 035)"}
                     </strong>
                   </span>
                 </div>
@@ -3077,7 +3076,7 @@ export default function TrackingPage() {
                     Vérification Regex du Numéro Destinataire (CDC 7.1)
                   </span>
                   <span className="text-[10px] font-mono text-slate-500">
-                    Format: 03[23478]XXXXXXX
+                    Format: 10 chiffres (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035)
                   </span>
                 </div>
 

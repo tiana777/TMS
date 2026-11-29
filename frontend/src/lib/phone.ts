@@ -10,29 +10,29 @@ export interface PhoneDetectionResult {
 
 /**
  * Standard Malagasy mobile phone regex according to CDC Section 7.1:
- * Must start with '03', followed by operator prefix digit [2, 3, 4, 7, 8],
+ * Must start with '03', followed by a supported prefix digit from 2 to 8,
  * and exactly 7 subsequent digits (total 10 digits).
  *
  * Operators:
- * - Telma : 034, 038
+ * - Telma / Yas Mobile : 036, 038
  * - Orange: 032, 037
- * - Airtel: 033
+ * - Airtel: 033, 034, 035
  */
-export const MALAGASY_PHONE_REGEX = /^03([2345678])\d{7}$/;
+export const MALAGASY_PHONE_REGEX = /^03[2-8]\d{7}$/;
 
 /** Operator-specific strict 10-digit regexes */
-export const TELMA_PHONE_REGEX = /^03([458])\d{7}$/;
+export const TELMA_PHONE_REGEX = /^03([68])\d{7}$/;
 export const ORANGE_PHONE_REGEX = /^03([27])\d{7}$/;
-export const AIRTEL_PHONE_REGEX = /^03([36])\d{7}$/;
+export const AIRTEL_PHONE_REGEX = /^03([345])\d{7}$/;
 
 export const MALAGASY_OPERATOR_PREFIXES: Record<string, Operator> = {
-  "034": "TELMA",
+  "034": "AIRTEL",
   "038": "TELMA",
-  "035": "TELMA",
+  "035": "AIRTEL",
+  "036": "TELMA",
   "032": "ORANGE",
   "037": "ORANGE",
   "033": "AIRTEL",
-  "036": "AIRTEL",
 };
 
 /**
@@ -42,7 +42,8 @@ export const MALAGASY_OPERATOR_PREFIXES: Record<string, Operator> = {
 export function cleanMalagasyPhone(input: string): string {
   if (!input) return "";
 
-  // Strip spaces, dashes, dots, parentheses, slashes
+  // Strip visual separators while preserving a leading '+' for international input.
+  // The '+' must survive until the +261 conversion below.
   let cleaned = input.replace(/[\s\.\-_/()]/g, "").trim();
 
   // Handle +261 / 00261 / 261 international variations (including accidental trailing 0 like +2610)
@@ -129,7 +130,7 @@ export function detectMalagasyPhone(input: string): PhoneDetectionResult {
     } else if (cleaned.length > 10) {
       errorMessage = `Trop long (${cleaned.length} chiffres détectés au lieu de 10)`;
     } else if (!operator) {
-      errorMessage = `Préfixe '${prefix}' non valide (Telma: 034/038, Orange: 032/037, Airtel: 033)`;
+      errorMessage = `Préfixe '${prefix}' non valide (Telma/Yas Mobile: 036/038, Orange: 032/037, Airtel: 033/034/035)`;
     }
   }
 

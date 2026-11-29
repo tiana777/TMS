@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { AxisInfo, Courier, Partner, UserItem, ZoneDetail } from "@/types";
 import { useCompany } from "@/context/CompanyContext";
+import { isValidMalagasyPhone } from "@/lib/phone";
 import {
   addZoneToAxis,
   createAxis,
@@ -303,8 +304,8 @@ export default function ReferentielPage() {
       return;
     }
     const cleanPhone = newCourierForm.phone.replace(/\s+/g, "");
-    if (!cleanPhone.match(/^03[23478]\d{7}$/)) {
-      alert("Numéro de téléphone invalide. Format attendu : 10 chiffres (ex: 0341234567).");
+    if (!isValidMalagasyPhone(cleanPhone)) {
+      alert("Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035).");
       return;
     }
     if (Number(newCourierForm.max_parcels) > 30) {
@@ -2699,7 +2700,7 @@ export default function ReferentielPage() {
                     onChange={(e) => setNewCourierForm({ ...newCourierForm, phone: e.target.value.replace(/\s+/g, "") })}
                     className="w-full text-xs font-mono border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-emerald-500 bg-white"
                   />
-                  <p className="text-[10px] text-slate-400 mt-0.5">10 chiffres (032, 033, 034, 037, 038)</p>
+                  <p className="text-[10px] text-slate-400 mt-0.5">Telma/Yas Mobile : 036/038 • Orange : 032/037 • Airtel : 033/034/035</p>
                 </div>
 
                 <div>

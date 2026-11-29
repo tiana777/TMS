@@ -36,6 +36,7 @@ import {
   deleteCourier,
 } from "@/lib/api";
 import { AXIS_METADATA } from "@/lib/axis";
+import { isValidMalagasyPhone } from "@/lib/phone";
 
 type UserRole = "RECEPTIONNISTE" | "SUPERVISEUR" | "SUPER_ADMIN";
 
@@ -209,10 +210,10 @@ export default function CouriersManagementPage() {
       showNotification("error", "Le nom du coursier est obligatoire.");
       return;
     }
-    if (!createForm.phone.match(/^03[23478]\d{7}$/)) {
+    if (!isValidMalagasyPhone(createForm.phone)) {
       showNotification(
         "error",
-        "Numéro de téléphone invalide. Format attendu : 10 chiffres débutant par 032, 033, 034, 037 ou 038."
+        "Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035)."
       );
       return;
     }
@@ -262,6 +263,14 @@ export default function CouriersManagementPage() {
   const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCourier) return;
+
+    if (!isValidMalagasyPhone(editForm.phone)) {
+      showNotification(
+        "error",
+        "Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035)."
+      );
+      return;
+    }
 
     if (Number(editForm.max_parcels) > 30) {
       showNotification("error", "Surcharge interdite : un livreur ne peut transporter que 30 colis au maximum.");
@@ -870,7 +879,7 @@ export default function CouriersManagementPage() {
                     onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value.replace(/\s+/g, "") })}
                     className="w-full text-xs font-mono border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Préfixes valides : 032, 033, 034, 037, 038</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Telma/Yas Mobile : 036/038 • Orange : 032/037 • Airtel : 033/034/035</p>
                 </div>
 
                 <div>

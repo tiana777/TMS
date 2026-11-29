@@ -10,7 +10,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       recipient_name: "Rasoa Nirina",
       recipient_phone: "0341234567",
       recipient_phone_formatted: "034 12 345 67",
-      operator: "TELMA",
+      operator: "AIRTEL",
       delivery_address: "Itaosy Cité près Pharmacie",
       designation: "Robe de soirée en soie",
       axis: "AXE_ITAOSY",
@@ -94,7 +94,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       recipient_name: "Paul Hery (Toamasina)",
       recipient_phone: "0348877665",
       recipient_phone_formatted: "034 88 776 65",
-      operator: "TELMA",
+      operator: "AIRTEL",
       delivery_address: "Gare Ambodivona Guichet Cotisse vers Toamasina",
       designation: "Effets personnels et panier d'artisanat",
       axis: "AXE_PROVINCE",
@@ -310,8 +310,8 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
         statusCode: 200,
         body: {
           ...mockParcels[2],
-          recipient_phone: req.body.recipient_phone || "0349988776",
-          recipient_phone_formatted: "034 99 887 76",
+          recipient_phone: req.body.recipient_phone || "0369988776",
+          recipient_phone_formatted: "036 99 887 76",
           operator: "TELMA",
         },
       });
@@ -636,26 +636,28 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       .and("contain", "7/10 chiffres");
     cy.get('[data-cy="btn-update-parcel-phone"]').should("be.disabled");
 
-    // 3. Tester un numéro valide Telma avec espaces et international (+261 34 99 887 76)
+    // 3. Tester un numéro valide Telma avec espaces et international (+261 36 99 887 76)
     cy.get('[data-cy="test-recipient-phone-input"]')
       .clear()
-      .type("+261 34 99 887 76");
+      .type("+261 36 99 887 76");
     cy.get('[data-cy="phone-regex-success"]')
       .should("be.visible")
-      .and("contain", "034 99 887 76")
+      .and("contain", "036 99 887 76")
       .and("contain", "TELMA");
     cy.get('[data-cy="btn-update-parcel-phone"]').should("not.be.disabled");
 
-    // ⏸️ PAUSE DE 3 SECONDES : Observer la détection Regex du numéro malgache valide Telma
+    // ⏸️ PAUSE DE 3 SECONDES : Observer la détection du numéro Telma 036
     cy.wait(3000);
 
     // 4. Appliquer la correction du numéro sur le colis
     cy.get('[data-cy="btn-update-parcel-phone"]').click();
-    cy.wait("@updateParcelContact");
+    cy.wait("@updateParcelContact").its("request.body").should((body) => {
+      expect(body.recipient_phone).to.equal("0369988776");
+    });
 
     cy.get('[data-cy="phone-update-success"]')
       .should("be.visible")
-      .and("contain", "034 99 887 76");
+      .and("contain", "036 99 887 76");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la mise à jour en direct du contact
     cy.wait(3000);
@@ -681,14 +683,35 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       .and("contain", "ORANGE")
       .and("contain", "Attention");
 
-    // Saisir un numéro Telma (034) conforme
+    // Saisir un numéro Airtel (034) conforme
     cy.get('[data-cy="mobile-money-phone-input"]')
       .clear()
       .type("0341234567");
     cy.get('[data-cy="mm-phone-success"]')
       .should("be.visible")
       .and("contain", "034 12 345 67")
-      .and("contain", "TELMA");
+      .and("contain", "AIRTEL")
+      .and("contain", "Attention");
+
+    // Airtel (035) est également reconnu
+    cy.get('[data-cy="mobile-money-phone-input"]')
+      .clear()
+      .type("0351234567");
+    cy.get('[data-cy="mm-phone-success"]')
+      .should("be.visible")
+      .and("contain", "035 12 345 67")
+      .and("contain", "AIRTEL")
+      .and("contain", "Attention");
+
+    // Telma (036) doit correspondre à MVola sans avertissement d'opérateur
+    cy.get('[data-cy="mobile-money-phone-input"]')
+      .clear()
+      .type("0361234567");
+    cy.get('[data-cy="mm-phone-success"]')
+      .should("be.visible")
+      .and("contain", "036 12 345 67")
+      .and("contain", "TELMA")
+      .and("not.contain", "Attention");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer l'analyse Mobile Money de cohérence opérateur
     cy.wait(3000);
