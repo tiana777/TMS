@@ -29,7 +29,8 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({ tour, onClose }) =
 
     parcels.forEach((p, idx) => {
       lines.push(
-        `*${idx + 1}. BDR ${p.tracking_number}* [${p.flux_type}]`,
+        `*${idx + 1}. Référence logistique : ${p.tracking_number || "N/A"}* [${p.flux_type}]`,
+        `🏪 *Expéditeur :* ${p.sender_name || "N/A"}`,
         `👤 *Client :* ${p.recipient_name}`,
         `📞 *Tél :* ${p.recipient_phone_formatted} (${p.operator})`,
         `📍 *Lieu :* ${p.delivery_address}`,

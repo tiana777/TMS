@@ -140,9 +140,10 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                       >
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 font-bold">
                           <span className="block text-slate-500">[{index + 1}]</span>
-                          BDR: {parcel.tracking_number}
+                          Référence logistique : {parcel.tracking_number || "N/A"}
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 break-words">
+                          <span className="block text-slate-500">Expéditeur : {parcel.sender_name || "N/A"}</span>
                           <span className="block font-bold">{parcel.recipient_name || "Client"}</span>
                           <span className="block">{parcel.recipient_phone_formatted || parcel.recipient_phone || "N/A"}</span>
                           <span className="block text-slate-500">{parcel.operator || "—"}</span>
