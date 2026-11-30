@@ -509,7 +509,26 @@ class ParcelUseCases:
         if not parcel:
             raise BusinessRuleViolationException(f"Colis introuvable (ID: {parcel_id})")
 
-        if parcel.status in (ParcelStatus.LIVRE, ParcelStatus.ANNULE_RETOUR):
+        # Après le pointage de livraison, l'écran de suivi peut encore
+        # enregistrer une vente partielle (montant réellement acheté et note
+        # de restitution). Cette correction financière est la seule exception
+        # autorisée sur un colis LIVRE : les coordonnées, l'adresse et les
+        # tarifs restent verrouillés.
+        is_partial_sale_adjustment = (
+            parcel.status == ParcelStatus.LIVRE
+            and merchandise_amount is not None
+            and observation is not None
+            and recipient_phone is None
+            and recipient_name is None
+            and delivery_address is None
+            and designation is None
+            and delivery_fee is None
+            and encaissement_lieu is None
+            and frais_prepayes_vendeur is None
+        )
+        if parcel.status == ParcelStatus.ANNULE_RETOUR or (
+            parcel.status == ParcelStatus.LIVRE and not is_partial_sale_adjustment
+        ):
             raise BusinessRuleViolationException(f"Impossible de modifier les informations d'un colis déjà {parcel.status.value}.")
 
         validated_phone = None

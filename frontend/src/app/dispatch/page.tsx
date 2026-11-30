@@ -334,9 +334,6 @@ export default function DispatchPage() {
       const [cList, aList] = await Promise.all([fetchCouriers(), fetchAxes()]);
       setCouriers(cList);
       setAxes(aList);
-      if (cList.length > 0 && assignedCourierId === "") {
-        setAssignedCourierId(cList[0].id);
-      }
     } catch (e) {
       console.error("Error loading master data", e);
     }
@@ -445,13 +442,6 @@ export default function DispatchPage() {
 
   // Synchronize assigned courier with available couriers
   useEffect(() => {
-    if (availableCouriers.length === 0) return;
-    if (assignedCourierId === "" || !availableCouriers.some((c) => c.id === Number(assignedCourierId))) {
-      setAssignedCourierId(availableCouriers[0].id);
-    }
-  }, [availableCouriers, assignedCourierId]);
-
-  useEffect(() => {
     if (selectedCourier) {
       setCourierCapacityInput(selectedCourier.max_parcels || 30);
     }
@@ -513,6 +503,7 @@ export default function DispatchPage() {
   );
 
   const handleToggleSelectCurrentPage = () => {
+    if (!assignedCourierId) return;
     const pageIds = paginatedParcels.map((p) => p.id);
     const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedParcelIds.includes(id));
     if (allPageSelected) {
@@ -524,6 +515,7 @@ export default function DispatchPage() {
 
   // Selection handlers
   const handleToggleSelectParcel = (id: number) => {
+    if (!assignedCourierId) return;
     setSelectedParcelIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -1002,6 +994,7 @@ export default function DispatchPage() {
                     disabled={availableCouriers.length === 0}
                     className="border text-xs font-medium px-2.5 py-1.5 rounded-lg focus:border-blue-500 focus:outline-none bg-white border-slate-300 text-slate-900 max-w-[280px] sm:max-w-[340px] truncate"
                   >
+                    <option value="">-- Sélectionner un livreur --</option>
                     {availableCouriers.length === 0 ? (
                       <option value="" disabled>
                         Aucun livreur disponible
@@ -1142,6 +1135,7 @@ export default function DispatchPage() {
                           paginatedParcels.every((p) => selectedParcelIds.includes(p.id))
                         }
                         onChange={handleToggleSelectCurrentPage}
+                        disabled={!assignedCourierId}
                         title="Sélectionner tous les colis de la page courante"
                         className="rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer"
                       />
@@ -1176,7 +1170,7 @@ export default function DispatchPage() {
                           key={p.id}
                           onClick={() => handleToggleSelectParcel(p.id)}
                           data-cy={`parcel-row-${p.id}`}
-                          className={`hover:bg-blue-50/40 cursor-pointer transition-colors ${
+                          className={`transition-colors ${!assignedCourierId ? "bg-slate-100/80 opacity-50 cursor-not-allowed" : "hover:bg-blue-50/40 cursor-pointer"} ${
                             isSelected ? "bg-blue-50/70" : ""
                           }`}
                         >
@@ -1185,6 +1179,7 @@ export default function DispatchPage() {
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleToggleSelectParcel(p.id)}
+                              disabled={!assignedCourierId}
                               className="rounded border-slate-300 text-blue-600 focus:ring-0 cursor-pointer"
                             />
                           </td>
@@ -1225,6 +1220,11 @@ export default function DispatchPage() {
                               </span>
                               <OperatorBadge operator={p.operator} isSmall />
                             </div>
+                            {p.observation && (
+                              <div className="mt-1 max-w-[180px] truncate text-[10px] font-semibold text-blue-700" title={p.observation}>
+                                Obs. : {p.observation}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 max-w-xs">
                             <div className="truncate text-slate-800 text-xs font-medium" title={p.delivery_address}>

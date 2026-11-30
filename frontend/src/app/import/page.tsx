@@ -18,6 +18,7 @@ import {
   ExternalLink,
   AlertCircle,
   X,
+  PlusCircle,
 } from "lucide-react";
 import { detectMalagasyPhone } from "../../lib/phone";
 import { detectAxisClient } from "../../lib/axis";
@@ -42,7 +43,9 @@ interface ParsedParcelRow {
   operator: string | null;
   isValidPhone: boolean;
   deliveryAddress: string;
+  designation?: string;
   axis: LogisticAxis;
+  isFallbackAxis?: boolean;
   fluxType: FluxType;
   merchandiseAmount: number;
   deliveryFee: number;
@@ -151,6 +154,7 @@ export default function ImportPage() {
           ? {
               ...r,
               axis: newAxis,
+              isFallbackAxis: false,
               fluxType: newAxis === "AXE_PROVINCE" ? "PROVINCE" : "COD",
               deliveryFee: newFee,
               totalToCollect: r.merchandiseAmount + newFee,
@@ -221,6 +225,7 @@ export default function ImportPage() {
         isValidPhone: phoneDetect.isValid,
         deliveryAddress: item.delivery_address || "Antananarivo",
         axis: axisDetect.axis,
+        isFallbackAxis: axisDetect.isFallback,
         fluxType,
         merchandiseAmount: item.merchandise_amount || 0,
         deliveryFee: fee,
@@ -317,11 +322,12 @@ export default function ImportPage() {
     let colMerch = 3;
     let colFee = 4;
     let colObs = -1;
+    let colDesignation = -1;
 
     const keywords = [
       "nom", "destinataire", "client", "contact", "tel", "telephone",
       "phone", "lieu", "adresse", "prix", "montant", "marchandise", "cod",
-      "frais", "tarif", "fee", "observation", "remarque", "note"
+      "frais", "tarif", "fee", "designation", "désignation", "observation", "remarque", "note"
     ];
 
     if (firstRow.some((cell) => keywords.some((k) => cell.includes(k)))) {
@@ -329,6 +335,7 @@ export default function ImportPage() {
       firstRow.forEach((cell, idx) => {
         if (cell.includes("tel") || cell.includes("contact") || cell.includes("phone")) colPhone = idx;
         else if (cell.includes("lieu") || cell.includes("adresse") || cell.includes("quartier") || cell.includes("repere") || cell.includes("destination")) colAddress = idx;
+        else if (cell.includes("designation") || cell.includes("désignation")) colDesignation = idx;
         else if (cell === "cod" || cell.includes("cod") || cell.includes("prix") || cell.includes("marchandise") || cell.includes("montant") || cell.includes("article") || cell.includes("valeur")) colMerch = idx;
         else if (cell === "fee" || cell.includes("fee") || cell.includes("frais") || cell.includes("tarif") || cell.includes("port") || cell.includes("livraison")) colFee = idx;
         else if (cell.includes("remarque") || cell.includes("obs") || cell.includes("note") || cell.includes("instruction")) colObs = idx;
@@ -376,7 +383,9 @@ export default function ImportPage() {
         operator: phoneDetect.operator,
         isValidPhone: phoneDetect.isValid,
         deliveryAddress: address,
+        designation: colDesignation >= 0 && row[colDesignation] ? String(row[colDesignation]).trim() : undefined,
         axis: axisDetect.axis,
+        isFallbackAxis: axisDetect.isFallback,
         fluxType,
         merchandiseAmount: rawMerch,
         deliveryFee: rawFee,
@@ -451,6 +460,7 @@ export default function ImportPage() {
         "Destinataire": "Rasoa Nirina",
         "Telephone": "034 12 345 67",
         "Adresse": "Itaosy Cité Seimad",
+        "Designation": "Robe de soirée en soie",
         "Marchandise": 45000,
         "Frais": 5000,
         "Observation": "Appeler avant de livrer - Matin",
@@ -459,6 +469,7 @@ export default function ImportPage() {
         "Destinataire": "Rakoto Jean",
         "Telephone": "032 11 223 34",
         "Adresse": "Besarety près pharmacie",
+        "Designation": "Chaussures et accessoires",
         "Marchandise": 65000,
         "Frais": 4000,
         "Observation": "Boutique cosmétique au RDC",
@@ -467,6 +478,7 @@ export default function ImportPage() {
         "Destinataire": "Randria Paul",
         "Telephone": "033 44 556 67",
         "Adresse": "Gare Routière Ambodivona vers Tamatave",
+        "Designation": "Panier artisanal",
         "Marchandise": 120000,
         "Frais": 10000,
         "Observation": "Expédition province Cotisse",
@@ -475,6 +487,7 @@ export default function ImportPage() {
         "Destinataire": "Mme Voahangy",
         "Telephone": "038 99 887 76",
         "Adresse": "Antanimena carrefour Batpro",
+        "Designation": "Colis fragile",
         "Marchandise": 30000,
         "Frais": 4000,
         "Observation": "Colis fragile",
@@ -483,6 +496,7 @@ export default function ImportPage() {
         "Destinataire": "Société Alpha Tech",
         "Telephone": "034 77 889 90",
         "Adresse": "Ankorondrano Immeuble FIT",
+        "Designation": "Matériel informatique",
         "Marchandise": 85000,
         "Frais": 5000,
         "Observation": "Paiement chèque ou espèces",
@@ -494,6 +508,7 @@ export default function ImportPage() {
       { wch: 22 },
       { wch: 18 },
       { wch: 40 },
+      { wch: 32 },
       { wch: 14 },
       { wch: 10 },
       { wch: 32 },
@@ -505,6 +520,16 @@ export default function ImportPage() {
 
   const validRows = parsedRows.filter((r) => !r.hasErrors);
   const errorRows = parsedRows.filter((r) => r.hasErrors);
+
+  const handleCancelImport = () => {
+    setParsedRows([]);
+    setFileName(null);
+    setImportSuccess(null);
+    setAiImageBase64(null);
+    setAiImagePreview(null);
+    setAiStatusMessage(null);
+    setIsDragging(false);
+  };
 
   const handleConfirmImport = async () => {
     if (!isSenderSpecified || validRows.length === 0) return;
@@ -522,6 +547,7 @@ export default function ImportPage() {
         sender_name: senderName,
         recipient_name: r.recipientName,
         recipient_phone: r.phoneNormalized,
+        designation: r.designation,
         delivery_address: r.deliveryAddress,
         axis: r.axis,
         flux_type: r.fluxType,
@@ -556,7 +582,7 @@ export default function ImportPage() {
         </div>
 
         {/* Sender / Cybermarchand Selector & Creator */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700 whitespace-nowrap">
             <Building2 className="w-4 h-4 text-emerald-600" />
             Expéditeur :
@@ -573,7 +599,7 @@ export default function ImportPage() {
               const match = vendors.find((v) => v.nom.toLowerCase() === value.trim().toLowerCase());
               setSelectedVendorId(match?.id || 0);
             }}
-            className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none min-w-[240px]"
+            className="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none min-w-[240px] sm:min-w-[280px]"
           />
           <datalist id="import-sender-suggestions">
             {vendors.map((v) => <option key={v.id} value={v.nom} />)}
@@ -582,9 +608,12 @@ export default function ImportPage() {
             <button
               type="button"
               onClick={() => setIsCreateSenderModalOpen(true)}
-              className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              aria-label="Ajouter un nouvel expéditeur"
+              title="Créer cet expéditeur dans le répertoire"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 whitespace-nowrap"
             >
-              + Ajouter cet expéditeur
+              <PlusCircle className="h-4 w-4" />
+              <span>Ajouter l&apos;expéditeur</span>
             </button>
           )}
         </div>
@@ -899,22 +928,32 @@ export default function ImportPage() {
               </p>
             </div>
 
-            <button
-              onClick={handleConfirmImport}
-              data-testid="confirm-import-btn"
-              disabled={isImporting || validRows.length === 0}
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm rounded-xl shadow-md transition-all disabled:opacity-50 cursor-pointer"
-            >
-              {isImporting ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" /> Importation en cours...
-                </>
-              ) : (
-                <>
-                  <CheckCircle className="w-4 h-4" /> Valider l'Importation ({validRows.length} Colis)
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCancelImport}
+                data-testid="cancel-import-btn"
+                className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+              >
+                Annuler l&apos;import
+              </button>
+              <button
+                onClick={handleConfirmImport}
+                data-testid="confirm-import-btn"
+                disabled={isImporting || validRows.length === 0}
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm rounded-xl shadow-md transition-all disabled:opacity-50 cursor-pointer"
+              >
+                {isImporting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" /> Importation en cours...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle className="w-4 h-4" /> Valider l&apos;Importation ({validRows.length} Colis)
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -930,6 +969,8 @@ export default function ImportPage() {
                   <th className="py-2.5 px-3">Opérateur</th>
                   <th className="py-2.5 px-3">Adresse</th>
                   <th className="py-2.5 px-3">Axe (Éditable)</th>
+                  <th className="py-2.5 px-3">Désignation</th>
+                  <th className="py-2.5 px-3">Observation / Remarque</th>
                   <th className="py-2.5 px-3 text-right">COD (Marchandise)</th>
                   <th className="py-2.5 px-3 text-right">Fee (Frais)</th>
                   <th className="py-2.5 px-3 text-right">Total Dû</th>
@@ -965,7 +1006,20 @@ export default function ImportPage() {
                       <OperatorBadge operator={row.operator as any} />
                     </td>
                     <td className="py-2.5 px-3">{row.deliveryAddress}</td>
+                    <td className="py-2.5 px-3 max-w-[240px]">
+                      <div className="font-semibold text-slate-700 truncate" title={row.designation || ""}>
+                        {row.designation || "---"}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 max-w-[240px]">
+                      <div className="mt-1 text-[11px] text-slate-500 truncate" title={row.observation || ""}>
+                        {row.observation || "---"}
+                      </div>
+                    </td>
                     <td className="py-2.5 px-3">
+                      {row.isFallbackAxis && (
+                        <div className="mb-1 text-[10px] font-bold text-amber-700">Quartier non reconnu : choisissez l&apos;axe</div>
+                      )}
                       <select
                         value={row.axis}
                         onChange={(e) => updateRowAxis(row.index, e.target.value as LogisticAxis)}

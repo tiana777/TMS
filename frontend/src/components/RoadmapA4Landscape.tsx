@@ -126,7 +126,8 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                       <th className="w-[16%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Lieu de livraison</th>
                       <th className="w-[22%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Article / Consigne</th>
                       <th className="w-[7%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Flux</th>
-                      <th className="w-[10%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">À encaisser</th>
+                      <th className="w-[5%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">COD / Marchandise</th>
+                      <th className="w-[5%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">Frais livraison</th>
                       <th className="w-[12%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Observation</th>
                       <th className="w-[10%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Signature / Heure</th>
                     </tr>
@@ -174,9 +175,10 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                           {parcel.flux_type}
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 text-right font-black whitespace-nowrap">
-                          {parcel.encaissement_lieu === "SIEGE"
-                            ? "0 Ar"
-                            : `${parcel.total_to_collect.toLocaleString("fr-FR")} Ar`}
+                          {parcel.encaissement_lieu === "SIEGE" ? "0 Ar" : `${parcel.merchandise_amount.toLocaleString("fr-FR")} Ar`}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 text-right font-black whitespace-nowrap">
+                          {parcel.delivery_fee.toLocaleString("fr-FR")} Ar
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1">
                           <div data-cy="roadmap-observation-field" className="min-h-10 print:min-h-8 border-b border-dotted border-slate-400" />
@@ -189,7 +191,7 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                     ))}
                     {parcels.length === 0 && (
                       <tr>
-                        <td colSpan={8} className="border border-slate-300 px-3 py-6 text-center text-slate-500">
+                        <td colSpan={9} className="border border-slate-300 px-3 py-6 text-center text-slate-500">
                           Aucun colis dans cette tournée.
                         </td>
                       </tr>

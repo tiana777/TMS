@@ -175,9 +175,6 @@ export default function DispatchProvincePage() {
       if (Array.isArray(pAxes)) {
         setProvinceAxes(pAxes);
       }
-      if (couriersList.length > 0 && assignedCourierId === "") {
-        setAssignedCourierId(couriersList[0].id);
-      }
     } catch (e) {
       console.error("Error loading data", e);
     }
@@ -295,6 +292,7 @@ export default function DispatchProvincePage() {
   );
 
   const handleToggleSelectCurrentPage = () => {
+    if (!assignedCourierId) return;
     const pageIds = paginatedParcels.map((p) => p.id);
     const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedParcelIds.includes(id));
     if (allPageSelected) {
@@ -308,6 +306,7 @@ export default function DispatchProvincePage() {
   const totalStockCOD = provinceParcels.reduce((sum, p) => sum + p.total_to_collect, 0);
 
   const handleToggleSelectParcel = (id: number) => {
+    if (!assignedCourierId) return;
     setSelectedParcelIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
@@ -762,10 +761,11 @@ export default function DispatchProvincePage() {
                   <span className="text-xs text-slate-500 font-medium">Affecter au livreur :</span>
                   <select
                     value={assignedCourierId}
-                    onChange={(e) => setAssignedCourierId(Number(e.target.value))}
+                    onChange={(e) => setAssignedCourierId(e.target.value ? Number(e.target.value) : "")}
                     data-cy="select-courier"
                     className="bg-white border border-slate-300 text-slate-900 text-xs font-medium px-2.5 py-1.5 rounded-lg focus:border-purple-500 focus:outline-none"
                   >
+                    <option value="">-- Sélectionner un livreur --</option>
                     {availableCouriers.map((c) => {
                       const cTours = tours.filter((t) => t.courier_id === c.id && t.status !== "CLOTURE");
                       const cAssigned = Math.max(
@@ -891,6 +891,7 @@ export default function DispatchProvincePage() {
                           paginatedParcels.every((p) => selectedParcelIds.includes(p.id))
                         }
                         onChange={handleToggleSelectCurrentPage}
+                        disabled={!assignedCourierId}
                         title="Sélectionner tous les colis de la page courante"
                         className="rounded border-slate-300 text-purple-600 focus:ring-0 cursor-pointer"
                       />
@@ -921,7 +922,7 @@ export default function DispatchProvincePage() {
                           key={p.id}
                           onClick={() => handleToggleSelectParcel(p.id)}
                           data-cy={`parcel-row-${p.id}`}
-                          className={`hover:bg-purple-50/40 cursor-pointer transition-colors ${
+                          className={`transition-colors ${!assignedCourierId ? "bg-slate-100/80 opacity-50 cursor-not-allowed" : "hover:bg-purple-50/40 cursor-pointer"} ${
                             isSelected ? "bg-purple-50/70" : ""
                           }`}
                         >
@@ -930,6 +931,7 @@ export default function DispatchProvincePage() {
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => handleToggleSelectParcel(p.id)}
+                              disabled={!assignedCourierId}
                               className="rounded border-slate-300 text-purple-600 focus:ring-0 cursor-pointer"
                             />
                           </td>
@@ -970,6 +972,11 @@ export default function DispatchProvincePage() {
                               </span>
                               <OperatorBadge operator={p.operator} isSmall />
                             </div>
+                            {p.observation && (
+                              <div className="mt-1 max-w-[180px] truncate text-[10px] font-semibold text-blue-700" title={p.observation}>
+                                Obs. : {p.observation}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 max-w-xs truncate text-slate-800 text-xs font-medium" title={p.delivery_address}>
                             {p.delivery_address}
