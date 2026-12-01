@@ -21,11 +21,12 @@ import {
   PlusCircle,
 } from "lucide-react";
 import { detectMalagasyPhone } from "../../lib/phone";
-import { detectAxisClient } from "../../lib/axis";
+import { detectAxisClient, isProvinceDestination, registerDynamicGare, syncMasterZones } from "../../lib/axis";
 import {
   fetchVendors,
   fetchAxes,
   createVendor,
+  createMasterZone,
   createParcelBatch,
   recognizeManifestAI,
   AIRecognizedParcel,
@@ -59,7 +60,7 @@ export default function ImportPage() {
   const [activeMode, setActiveMode] = useState<"csv" | "ai_vision">("csv");
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [axesList, setAxesList] = useState<
-    { code: string; libelle: string; type_axe?: string; tarif_livraison?: number; zones_details?: { tarif_livraison?: number }[] }[]
+    { code: string; libelle: string; type_axe?: string; tarif_livraison?: number; zones_details?: { nom: string; type?: string; axe_code?: string; tarif_livraison?: number; destinations?: string }[] }[]
   >([]);
   const [selectedVendorId, setSelectedVendorId] = useState<number>(0);
   const [customSenderName, setCustomSenderName] = useState<string>("");
@@ -73,6 +74,14 @@ export default function ImportPage() {
   const [newSenderPhone, setNewSenderPhone] = useState("");
   const [newSenderAddress, setNewSenderAddress] = useState("");
   const [isCreatingSender, setIsCreatingSender] = useState(false);
+  const [isCreateZoneModalOpen, setIsCreateZoneModalOpen] = useState(false);
+  const [zoneTargetRowIndex, setZoneTargetRowIndex] = useState<number | null>(null);
+  const [newZoneName, setNewZoneName] = useState("");
+  const [newZoneType, setNewZoneType] = useState<"quartier" | "gare" | "cooperative">("quartier");
+  const [newZoneAxis, setNewZoneAxis] = useState<string>("AXE_CENTRE_1");
+  const [newZoneFee, setNewZoneFee] = useState(3000);
+  const [newZoneDestinations, setNewZoneDestinations] = useState("");
+  const [isCreatingZone, setIsCreatingZone] = useState(false);
   const isKnownSender = vendors.some(
     (v) => v.nom.toLowerCase().trim() === customSenderName.trim().toLowerCase()
   );
@@ -95,7 +104,15 @@ export default function ImportPage() {
       setVendors(data);
     });
     fetchAxes().then((data) => {
-      if (Array.isArray(data)) setAxesList(data);
+      if (Array.isArray(data)) {
+        setAxesList(data);
+        syncMasterZones((data as typeof axesList).flatMap((axis) =>
+          (axis.zones_details || []).map((zone) => ({
+            ...zone,
+            axe_code: zone.axe_code || axis.code,
+          }))
+        ));
+      }
     });
   }, []);
 
@@ -107,6 +124,11 @@ export default function ImportPage() {
     }
     const zoneTarif = found.zones_details?.find((z) => typeof z.tarif_livraison === "number" && z.tarif_livraison > 0)?.tarif_livraison;
     return zoneTarif || 0;
+  };
+
+  const isProvinceAxis = (axisCode: string): boolean => {
+    const axis = axesList.find((a) => a.code === axisCode);
+    return axis?.type_axe?.toUpperCase() === "PROVINCE" || axisCode.toUpperCase().includes("PROV");
   };
 
   const handleSenderBlur = () => {
@@ -155,13 +177,65 @@ export default function ImportPage() {
               ...r,
               axis: newAxis,
               isFallbackAxis: false,
-              fluxType: newAxis === "AXE_PROVINCE" ? "PROVINCE" : "COD",
+              fluxType: (isProvinceAxis(newAxis) || isProvinceDestination(r.deliveryAddress)) ? "PROVINCE" : "COD",
               deliveryFee: newFee,
               totalToCollect: r.merchandiseAmount + newFee,
             }
           : r
       )
     );
+  };
+
+  const handleOpenAddZoneModal = (row: ParsedParcelRow) => {
+    setZoneTargetRowIndex(row.index);
+    setNewZoneName(row.deliveryAddress.trim());
+    setNewZoneType("quartier");
+    setNewZoneAxis(row.axis || "AXE_CENTRE_1");
+    setNewZoneFee(row.deliveryFee || getAxisTarif(row.axis) || 3000);
+    setNewZoneDestinations("");
+    setIsCreateZoneModalOpen(true);
+  };
+
+  const handleCreateZone = async () => {
+    const cleanName = newZoneName.trim();
+    if (!cleanName || !newZoneAxis) return;
+    setIsCreatingZone(true);
+    try {
+      const created = await createMasterZone({
+        nom: cleanName,
+        axe_code: newZoneAxis,
+        type: newZoneType,
+        tarif_livraison: newZoneFee,
+        destinations: newZoneDestinations.trim() || undefined,
+      });
+
+      registerDynamicGare({
+        name: created.nom || cleanName,
+        axis: newZoneAxis as LogisticAxis,
+        type: newZoneType,
+        fee: created.tarif_livraison || newZoneFee,
+        destinations: newZoneDestinations.trim() || undefined,
+      });
+
+      if (zoneTargetRowIndex !== null) {
+        setParsedRows((prev) => prev.map((row) => row.index === zoneTargetRowIndex
+          ? {
+              ...row,
+              axis: newZoneAxis as LogisticAxis,
+              isFallbackAxis: false,
+              fluxType: (isProvinceAxis(newZoneAxis) || isProvinceDestination(row.deliveryAddress)) ? "PROVINCE" : "COD",
+              deliveryFee: created.tarif_livraison || newZoneFee,
+              totalToCollect: row.merchandiseAmount + (created.tarif_livraison || newZoneFee),
+            }
+          : row));
+      }
+      setIsCreateZoneModalOpen(false);
+      alert(`Quartier « ${cleanName} » ajouté à l'axe ${newZoneAxis}.`);
+    } catch (err: any) {
+      alert(err.message || "Erreur lors de l'ajout du quartier à l'axe.");
+    } finally {
+      setIsCreatingZone(false);
+    }
   };
 
   const updateRowMerchandise = (rowIndex: number, amount: number) => {
@@ -200,12 +274,11 @@ export default function ImportPage() {
       const rawPhone = item.recipient_phone || "";
       const phoneDetect = detectMalagasyPhone(rawPhone);
       const axisDetect = detectAxisClient(item.delivery_address || "Antananarivo");
-      const fee =
-        item.delivery_fee && item.delivery_fee > 0
-          ? item.delivery_fee
-          : axisDetect.fee;
-      const fluxType: FluxType =
-        axisDetect.axis === "AXE_PROVINCE" ? "PROVINCE" : "COD";
+      const isProvince = isProvinceAxis(axisDetect.axis) || isProvinceDestination(item.delivery_address || "");
+      const fluxType: FluxType = isProvince ? "PROVINCE" : "COD";
+      // Province: COD=0 et frais=0 (à récupérer auprès de l'expéditeur)
+      const merchandiseAmount = isProvince ? 0 : (item.merchandise_amount || 0);
+      const fee = isProvince ? 0 : (item.delivery_fee && item.delivery_fee > 0 ? item.delivery_fee : axisDetect.fee);
 
       let hasErrors = false;
       let errorDetail: string | undefined;
@@ -227,9 +300,9 @@ export default function ImportPage() {
         axis: axisDetect.axis,
         isFallbackAxis: axisDetect.isFallback,
         fluxType,
-        merchandiseAmount: item.merchandise_amount || 0,
+        merchandiseAmount,
         deliveryFee: fee,
-        totalToCollect: (item.merchandise_amount || 0) + fee,
+        totalToCollect: merchandiseAmount + fee,
         observation: item.observation || "Reconnaissance IA Manifeste",
         hasErrors,
         errorDetail,
@@ -365,7 +438,7 @@ export default function ImportPage() {
       const axisDetect = detectAxisClient(address);
       const parsedFee = colFee >= 0 ? parseNumber(row[colFee]) : 0;
       const rawFee = parsedFee > 0 ? parsedFee : getAxisTarif(axisDetect.axis);
-      const fluxType: FluxType = axisDetect.axis === "AXE_PROVINCE" ? "PROVINCE" : "COD";
+      const fluxType: FluxType = (isProvinceAxis(axisDetect.axis) || isProvinceDestination(address)) ? "PROVINCE" : "COD";
 
       let hasErrors = false;
       let errorDetail: string | undefined;
@@ -1018,7 +1091,17 @@ export default function ImportPage() {
                     </td>
                     <td className="py-2.5 px-3">
                       {row.isFallbackAxis && (
-                        <div className="mb-1 text-[10px] font-bold text-amber-700">Quartier non reconnu : choisissez l&apos;axe</div>
+                        <div className="mb-1 space-y-1">
+                          <div className="text-[10px] font-bold text-amber-700">Quartier non reconnu : choisissez l&apos;axe</div>
+                          <button
+                            type="button"
+                            data-cy="add-unknown-zone-btn"
+                            onClick={() => handleOpenAddZoneModal(row)}
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100"
+                          >
+                            <PlusCircle className="h-3 w-3" /> Ajouter ce quartier à l&apos;axe
+                          </button>
+                        </div>
                       )}
                       <select
                         value={row.axis}
@@ -1083,7 +1166,7 @@ export default function ImportPage() {
       )}
 
       {isCreateSenderModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+        <div data-cy="create-sender-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
@@ -1112,6 +1195,80 @@ export default function ImportPage() {
               <button type="button" onClick={() => setIsCreateSenderModalOpen(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600">Annuler</button>
               <button type="button" onClick={handleCreateSender} disabled={isCreatingSender} className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
                 {isCreatingSender ? "Création..." : "Créer et sélectionner"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isCreateZoneModalOpen && (
+        <div data-cy="create-zone-modal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900">Ajouter le quartier au référentiel</h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Il sera reconnu automatiquement lors des prochains imports.
+                </p>
+              </div>
+              <button type="button" onClick={() => setIsCreateZoneModalOpen(false)} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 py-4">
+              <label className="block text-xs font-semibold text-slate-700">
+                Nom du quartier / destination
+                <input
+                  data-cy="new-zone-name"
+                  value={newZoneName}
+                  onChange={(e) => setNewZoneName(e.target.value)}
+                  placeholder="Ex : Ambodimita"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Axe logistique
+                  <select data-cy="new-zone-axis" value={newZoneAxis} onChange={(e) => { setNewZoneAxis(e.target.value); setNewZoneFee(getAxisTarif(e.target.value) || newZoneFee); }} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                    {axesList.map((axis) => (
+                      <option key={axis.code} value={axis.code}>{axis.libelle || axis.code}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Type
+                  <select data-cy="new-zone-type" value={newZoneType} onChange={(e) => setNewZoneType(e.target.value as typeof newZoneType)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                    <option value="quartier">Quartier</option>
+                    <option value="gare">Gare routière</option>
+                    <option value="cooperative">Coopérative</option>
+                  </select>
+                </label>
+              </div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Frais de livraison (Ar)
+                <input type="number" min={0} value={newZoneFee} onChange={(e) => setNewZoneFee(Number(e.target.value) || 0)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </label>
+              {isProvinceAxis(newZoneAxis) && (
+                <label className="block text-xs font-semibold text-slate-700">
+                  Villes / destinations desservies (facultatif)
+                    <input
+                    data-cy="new-zone-destinations"
+                    value={newZoneDestinations}
+                    onChange={(e) => setNewZoneDestinations(e.target.value)}
+                    placeholder="Ex : Toamasina, Moramanga, Brickaville"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                  <span className="mt-1 block text-[10px] font-normal text-slate-500">Sépare les destinations par des virgules.</span>
+                </label>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setIsCreateZoneModalOpen(false)} className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600">Annuler</button>
+              <button data-cy="confirm-create-zone" type="button" onClick={handleCreateZone} disabled={isCreatingZone || !newZoneName.trim() || !newZoneAxis} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                <PlusCircle className="h-4 w-4" />
+                {isCreatingZone ? "Ajout..." : "Ajouter à l&apos;axe"}
               </button>
             </div>
           </div>

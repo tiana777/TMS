@@ -66,10 +66,16 @@ const AXIS_OPTIONS: { code: LogisticAxis | "ALL"; label: string; short: string }
 ];
 
 const GARE_FILTERS = [
-  { id: "ALL", label: "Toutes les Gares" },
-  { id: "Ambodivona", label: "Gare Ambodivona (RN2 Est)" },
-  { id: "Fasan'ny Karana", label: "Gare Fasan'ny Karana (RN7 Sud)" },
-  { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (RN4 Nord/Ouest)" },
+  { id: "ALL", label: "Toutes les Gares", keywords: [] as string[] },
+  { id: "Ambodivona", label: "Gare Ambodivona (Cotisse, Trans Texpress)", keywords: ["ambodivona", "cotisse", "trans texpress", "toamasina", "tamatave"] },
+  { id: "Fasan'ny Karana", label: "Gare Fasan'ny Karana / Ankadimbahoaka (Kofmad, Soatrans)", keywords: ["fasan'ny karana", "fasankarana", "ankadimbahoaka", "kofmad", "soatrans"] },
+  { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (Besady)", keywords: ["andohatapenaka", "maki", "besady"] },
+  { id: "Anosibe", label: "Gare Anosibe", keywords: ["anosibe"] },
+  { id: "Ampasapito", label: "Gare Ampasapito", keywords: ["ampasapito"] },
+  { id: "Andranobevava", label: "Gare Andranobevava", keywords: ["andranobevava"] },
+  { id: "Behoririka", label: "Gare Behoririka", keywords: ["behoririka"] },
+  { id: "Anosizato", label: "Gare Anosizato", keywords: ["anosizato"] },
+  { id: "Amoronakona", label: "Gare Amoronakona", keywords: ["amoronakona"] },
 ];
 
 export default function DispatchPage() {
@@ -387,8 +393,10 @@ export default function DispatchPage() {
   };
 
   // Strictly Urban parcels on this page (CDC Section 4.1 & Écran 03A)
-  // Parcels manually overridden in this screen also remain visible to display the manual choice badge
-  const isProvinceAxis = (axis?: string) => Boolean(axis && (axis === "AXE_PROVINCE" || axis.includes("PROV")));
+  // Province shipments (flux_type PROVINCE or province axis) belong exclusively to /dispatch/province
+  const isProvinceParcel = (p: Parcel) =>
+    p.flux_type === "PROVINCE" ||
+    Boolean(p.axis && (p.axis === "AXE_PROVINCE" || p.axis.includes("PROV")));
 
   // Visibilité transversale entre agents (traçabilité assurée par l'historique d'audit) :
   // Les agents de quai peuvent voir tous les colis du Hub
@@ -405,8 +413,8 @@ export default function DispatchPage() {
   };
 
   const visibleStockParcels = stockParcels.filter(isParcelOwnedByAgent);
-  const urbanStockParcels = visibleStockParcels.filter((p) => !isProvinceAxis(p.axis) || p.is_manual_axis);
-  const totalProvinceStock = visibleStockParcels.filter((p) => isProvinceAxis(p.axis)).length;
+  const urbanStockParcels = visibleStockParcels.filter((p) => !isProvinceParcel(p));
+  const totalProvinceStock = visibleStockParcels.filter((p) => isProvinceParcel(p)).length;
 
   // Couriers: Mutualized pool across all axes - couriers are NOT assigned to axes directly.
   // The supervisor manually selects any active courier for any delivery.
@@ -828,7 +836,7 @@ export default function DispatchPage() {
                     ax.code === "ALL"
                       ? visibleStockParcels.length
                       : ax.code === "AXE_PROVINCE"
-                      ? visibleStockParcels.filter((p) => isProvinceAxis(p.axis)).length
+                      ? visibleStockParcels.filter((p) => isProvinceParcel(p)).length
                       : visibleStockParcels.filter((p) => p.axis === ax.code).length;
                   const isSelected = selectedAxis === ax.code;
 
@@ -863,14 +871,15 @@ export default function DispatchPage() {
                     <Building2 className="w-3.5 h-3.5" /> Gares d&apos;Antananarivo :
                   </span>
                   {GARE_FILTERS.map((g) => {
+                    const keywords = g.keywords?.length ? g.keywords : [g.id.toLowerCase()];
                     const count =
                       g.id === "ALL"
-                        ? visibleStockParcels.filter((p) => isProvinceAxis(p.axis)).length
-                        : visibleStockParcels.filter(
-                            (p) =>
-                              isProvinceAxis(p.axis) &&
-                              `${p.delivery_address} ${p.axis_label}`.toLowerCase().includes(g.id.toLowerCase())
-                          ).length;
+                        ? visibleStockParcels.filter((p) => isProvinceParcel(p)).length
+                        : visibleStockParcels.filter((p) => {
+                            if (!isProvinceParcel(p)) return false;
+                            const text = `${p.delivery_address} ${p.axis_label} ${(p as any).nom_partenaire || ""}`.toLowerCase();
+                            return keywords.some((k) => text.includes(k.toLowerCase()));
+                          }).length;
                     const isSelected = selectedGare === g.id;
                     return (
                       <button

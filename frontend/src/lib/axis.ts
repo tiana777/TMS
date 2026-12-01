@@ -47,6 +47,27 @@ export const GARE_KEYWORDS: Record<string, string[]> = {
   ],
 };
 
+// Province destination keywords (cities served via gares routières from Tana)
+const PROVINCE_DESTINATION_KEYWORDS = [
+  "toamasina", "tamatave", "moramanga", "brickaville", "ambatondrazaka", "fenerive",
+  "sainte-marie", "sainte marie", "mahajanga", "majunga", "maevatanana", "ambato-boeni",
+  "ambanja", "antsohihy", "port-berge", "antsiranana", "diego", "sambava", "antalaha",
+  "nosy be", "nosy-be", "antsirabe", "ambositra", "fianarantsoa", "ambalavao", "ihosy",
+  "manakara", "farafangana", "fort-dauphin", "fort dauphin", "tolagnaro", "toliara",
+  "tulear", "morondava",
+];
+
+export function isProvinceDestination(address: string): boolean {
+  if (!address) return false;
+  const lower = address.toLowerCase();
+  const norm = normalizeText(address);
+  return PROVINCE_DESTINATION_KEYWORDS.some(
+    (k) => lower.includes(k) || norm.includes(normalizeText(k))
+  );
+}
+
+// Les destinations régionales sont mappées vers leur gare de départ (ex. Toamasina → Gare Ambodivona → Centre Ville 2).
+
 export interface DynamicGare {
   name: string;
   axis: LogisticAxis;
@@ -347,7 +368,7 @@ export function detectAxisClient(address: string): {
     }
   }
 
-  // 1. Gares Routières & Province keywords (mapped to the 9 real urban axes)
+  // 1. Gares Routières & destinations provinciales (mapped to the 9 real urban axes)
   for (const [axisKey, keywords] of Object.entries(GARE_KEYWORDS)) {
     if (keywords.some((k) => lower.includes(k) || norm.includes(normalizeText(k)))) {
       return { axis: axisKey as LogisticAxis, isFallback: false, fee };
@@ -436,34 +457,6 @@ export const AXIS_METADATA: Record<string, { label: string; badgeColor: string }
     label: "Gare Andohatapenaka Maki (RN4 Ouest)",
     badgeColor: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300",
   },
-  AXE_PROV_RN2_EST: {
-    label: "RN2 Est (Tamatave / Moramanga)",
-    badgeColor: "bg-purple-100 text-purple-800 border-purple-300",
-  },
-  AXE_PROV_RN4_OUEST: {
-    label: "RN4 Nord-Ouest (Majunga / Maevatanana)",
-    badgeColor: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300",
-  },
-  AXE_PROV_RN6_NORD: {
-    label: "RN6 Grand Nord (Diego / Nosy Be)",
-    badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-300",
-  },
-  AXE_PROV_RN7_SUD: {
-    label: "RN7 Sud (Antsirabe / Fianar)",
-    badgeColor: "bg-violet-100 text-violet-800 border-violet-300",
-  },
-  AXE_PROV_RN7_SUD_OUEST: {
-    label: "RN7 Sud-Ouest (Tuléar / Morondava)",
-    badgeColor: "bg-amber-100 text-amber-800 border-amber-300",
-  },
-  AXE_PROV_SUD_EST: {
-    label: "Sud-Est & Anosy (Manakara / Fort-Dauphin)",
-    badgeColor: "bg-pink-100 text-pink-800 border-pink-300",
-  },
-  AXE_PROV_RN44_ALAOTRA: {
-    label: "RN44 (Ambatondrazaka / Alaotra)",
-    badgeColor: "bg-teal-100 text-teal-800 border-teal-300",
-  },
 
   // Compatibility aliases for legacy data
   AXE_CENTRE: {
@@ -528,7 +521,6 @@ export function getAxisMetadata(axis?: string | null): { label: string; badgeCol
   if (normalized.includes("PROV")) {
     const rawName = normalized
       .replace("AXE_PROVINCE_", "")
-      .replace("AXE_PROV_", "")
       .replace("AXE_", "")
       .replace(/_/g, " ");
     return {

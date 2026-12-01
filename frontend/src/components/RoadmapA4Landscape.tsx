@@ -99,7 +99,7 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
               <div className="border border-slate-300 rounded p-2 print:p-1.5">
                 <p className="text-slate-500 uppercase font-bold">Colis / Total à encaisser</p>
                 <p className="font-black">
-                  {parcels.length} colis • {tour.theoretical_total.toLocaleString("fr-FR")} Ar
+                  {parcels.length} colis • {Number(tour.theoretical_total || 0).toLocaleString("fr-FR")} Ar
                 </p>
               </div>
             </section>
@@ -175,10 +175,10 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                           {parcel.flux_type}
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 text-right font-black whitespace-nowrap">
-                          {parcel.encaissement_lieu === "SIEGE" ? "0 Ar" : `${parcel.merchandise_amount.toLocaleString("fr-FR")} Ar`}
+                          {parcel.encaissement_lieu === "SIEGE" ? "0 Ar" : `${Number(parcel.merchandise_amount || 0).toLocaleString("fr-FR")} Ar`}
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 text-right font-black whitespace-nowrap">
-                          {parcel.delivery_fee.toLocaleString("fr-FR")} Ar
+                          {Number(parcel.delivery_fee || 0).toLocaleString("fr-FR")} Ar
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1">
                           <div data-cy="roadmap-observation-field" className="min-h-10 print:min-h-8 border-b border-dotted border-slate-400" />
@@ -200,7 +200,7 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                 </table>
                 <div className="flex justify-between gap-3 bg-slate-100 border-x border-b border-slate-400 px-2 py-1.5 print:px-1 print:py-1 font-black text-xs print:text-[9px]">
                   <span>TOTAL À ENCAISSER PAR LE LIVREUR</span>
-                  <span className="shrink-0">{tour.theoretical_total.toLocaleString("fr-FR")} Ar</span>
+                  <span className="shrink-0">{Number(tour.theoretical_total || 0).toLocaleString("fr-FR")} Ar</span>
                 </div>
               </div>
             </section>

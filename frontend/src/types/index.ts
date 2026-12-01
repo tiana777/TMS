@@ -35,13 +35,6 @@ export type LogisticAxis =
   | "AXE_RN7"
   | "AXE_SUD_EST"
   | "AXE_PROVINCE"
-  | "AXE_PROV_RN2_EST"
-  | "AXE_PROV_RN4_OUEST"
-  | "AXE_PROV_RN6_NORD"
-  | "AXE_PROV_RN7_SUD"
-  | "AXE_PROV_RN7_SUD_OUEST"
-  | "AXE_PROV_SUD_EST"
-  | "AXE_PROV_RN44_ALAOTRA"
   | string;
 
 export interface ParcelHistoryItem {
@@ -248,6 +241,15 @@ export interface PayoutParcelSummary {
   status: string;
   reception_date: string;
   frais_prepayes_vendeur?: boolean;
+  merchandise_to_reverse?: number;
+  fee_to_recover?: number;
+  net_to_vendor?: number;
+  vendor_merchandise_received?: number;
+  vendor_fee_received?: number;
+  courier_merchandise_received?: number;
+  courier_fee_received?: number;
+  siege_merchandise_received?: number;
+  siege_fee_received?: number;
 }
 
 export interface Payout {
@@ -270,6 +272,8 @@ export interface Payout {
   notes?: string | null;
   created_at: string;
   colis: PayoutParcelSummary[];
+  total_marchandise_a_reverser?: number;
+  total_frais_a_recuperer?: number;
 }
 
 export interface PendingPayoutSummary {
@@ -285,6 +289,8 @@ export interface PendingPayoutSummary {
   net_payable: number;
   net_payable_formatted: string;
   eligible_parcels: PayoutParcelSummary[];
+  total_marchandise_a_reverser?: number;
+  total_frais_a_recuperer?: number;
 }
 
 export interface CompanySettings {

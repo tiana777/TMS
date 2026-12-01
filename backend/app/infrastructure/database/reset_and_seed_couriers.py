@@ -5,7 +5,7 @@
 - Seeds 10 base couriers (1 for each of the 10 operational axes).
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import text
 from backend.app.infrastructure.database.connection import SessionLocal, engine
 from backend.app.infrastructure.persistence.models import (
@@ -178,8 +178,8 @@ def clean_and_seed():
                 capacite_max_colis=c["capacite_max_colis"],
                 assigned_axis=c["assigned_axis"],
                 actif=1,
-                created_at=datetime.utcnow(),
-                updated_at=datetime.utcnow(),
+                created_at=datetime.now(timezone.utc),
+                updated_at=datetime.now(timezone.utc),
             )
             new_couriers.append(courier)
 

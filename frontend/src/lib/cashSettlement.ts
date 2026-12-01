@@ -27,6 +27,18 @@ export interface RecordedParcelCollections {
   siege: number;
 }
 
+export interface VendorPayoutBreakdown {
+  merchandiseToReverse: number;
+  feeToRecover: number;
+  netToVendor: number;
+  vendorMerchandiseReceived: number;
+  vendorFeeReceived: number;
+  courierMerchandiseReceived: number;
+  courierFeeReceived: number;
+  siegeMerchandiseReceived: number;
+  siegeFeeReceived: number;
+}
+
 const collectedStatuses = new Set([
   "ENCAISSE",
   "LIVRE_ENCAISSE",
@@ -141,4 +153,43 @@ export function getVendorPrepaidAmount(parcel: CashCollectionParcel): number {
     throw new Error("Montant prépayé au cybermarchand invalide dans l'observation du colis.");
   }
   return amount;
+}
+
+/**
+ * Reconciliation expéditeur :
+ * - le COD reçu directement par l'expéditeur n'est pas reversé une seconde fois ;
+ * - un fee reçu par l'expéditeur est récupéré sur son règlement ;
+ * - un fee encaissé par le livreur ou le quai est facturé à l'expéditeur lors
+ *   du reversement (il a été payé opérationnellement, mais reste une charge
+ *   de livraison du donneur d'ordre) ;
+ * - le COD seul remis directement à l'expéditeur ne génère pas de récupération
+ *   de frais dans ce relevé, car les frais sont séparés côté livreur/quai.
+ */
+export function calculateVendorPayoutBreakdown(
+  parcel: CashCollectionParcel,
+  merchandiseAmount = parcel.merchandise_amount,
+): VendorPayoutBreakdown {
+  const split = calculateParcelCollectionSplit(parcel, merchandiseAmount);
+  const location = parcel.encaissement_lieu || "LIVREUR";
+  const repartition = parcel.repartition_vendeur || "COD_SEUL";
+  const isDirectVendorCodOnly =
+    location === "DIRECT_VENDEUR" && repartition === "COD_SEUL";
+  const feeToRecover = parcel.frais_prepayes_vendeur
+    ? Math.max(0, parcel.delivery_fee || 0)
+    : isDirectVendorCodOnly
+      ? 0
+      : Math.max(0, parcel.delivery_fee || 0);
+  const merchandiseToReverse = Math.max(0, merchandiseAmount - split.vendorMerchandise);
+
+  return {
+    merchandiseToReverse,
+    feeToRecover,
+    netToVendor: merchandiseToReverse - feeToRecover,
+    vendorMerchandiseReceived: split.vendorMerchandise,
+    vendorFeeReceived: split.vendorFee,
+    courierMerchandiseReceived: split.courierMerchandise,
+    courierFeeReceived: split.courierFee,
+    siegeMerchandiseReceived: split.siegeMerchandise,
+    siegeFeeReceived: split.siegeFee,
+  };
 }

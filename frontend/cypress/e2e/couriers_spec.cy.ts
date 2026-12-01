@@ -1,5 +1,21 @@
 describe("Écran 04 : Gestion de la Flotte & Livreurs (CDC 11.5) - RBAC & Logique Métier", () => {
   beforeEach(() => {
+    cy.intercept("PATCH", "**/api/v1/couriers/*/axis", {
+      statusCode: 200,
+      body: { id: 1, assigned_axis: "AXE_AMBOHIMANGAKELY" },
+    }).as("reassignCourierAxis");
+    cy.intercept("PATCH", "**/api/v1/couriers/*/capacity", (request) => {
+      request.reply({
+        statusCode: 200,
+        body: { id: 1, max_parcels: Number(request.body?.max_parcels || 20) },
+      });
+    }).as("adjustCourierCapacity");
+    cy.intercept("POST", "**/api/v1/couriers", (request) => {
+      request.reply({
+        statusCode: 201,
+        body: { id: 99, ...request.body, active: true },
+      });
+    }).as("createCourier");
     // Start by default as Superviseur
     cy.visit("/couriers", {
       onBeforeLoad(win) {

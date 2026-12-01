@@ -985,7 +985,7 @@ class TestRESTandGraphQLAPI:
         import uuid
         uid = uuid.uuid4().hex[:6].upper()
         urban_code = f"AXE_BYPASS_{uid}"
-        prov_code = f"AXE_PROV_{uid}"
+        prov_code = f"AXE_PROVINCE_{uid}"
         zone_name = f"Zone_{uid}"
 
         # 1. Login as RECEPTIONNISTE and attempt to create an axis -> 403

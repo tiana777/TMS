@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from datetime import datetime, timezone
 from sqlalchemy import text
 from backend.app.infrastructure.database.connection import engine, SessionLocal
 from backend.app.infrastructure.persistence.models import AxisORM, ZoneORM, ParcelORM, CourierORM, LigneDestinationORM
@@ -507,10 +508,10 @@ def apply_real_axes_migration(seed_samples: bool = False):
                 corridor_national VARCHAR(50),
                 description TEXT
             );""",
-            "UPDATE colis SET axe = 'AXE_CENTRE_2' WHERE axe LIKE 'AXE_PROV%' OR axe NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA');",
-            "DELETE FROM lignes_destinations WHERE zone_id IN (SELECT id FROM zones WHERE axe_id IN (SELECT id FROM axes WHERE code LIKE 'AXE_PROV%' OR code NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA')));",
-            "DELETE FROM zones WHERE axe_id IN (SELECT id FROM axes WHERE code LIKE 'AXE_PROV%' OR code NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA'));",
-            "DELETE FROM axes WHERE code LIKE 'AXE_PROV%' OR code NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA');",
+            "UPDATE colis SET axe = 'AXE_CENTRE_2' WHERE axe != 'AXE_PROVINCE' AND axe NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA');",
+            "DELETE FROM lignes_destinations WHERE zone_id IN (SELECT id FROM zones WHERE axe_id IN (SELECT id FROM axes WHERE code NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA', 'AXE_PROVINCE')));",
+            "DELETE FROM zones WHERE axe_id IN (SELECT id FROM axes WHERE code NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA', 'AXE_PROVINCE'));",
+            "DELETE FROM axes WHERE code NOT IN ('AXE_CENTRE_1', 'AXE_CENTRE_2', 'AXE_ITAOSY', 'AXE_AMPITATAFIKA', 'AXE_AMBOHIMANGAKELY', 'AXE_SABOTSY_NAMEHANA', 'AXE_IVATO', 'AXE_IAVOLOHA', 'AXE_ALASORA', 'AXE_PROVINCE');",
             "ALTER TABLE axes DROP CONSTRAINT IF EXISTS chk_axes_real_codes;",
         ]
 
@@ -733,8 +734,8 @@ def seed_sample_depot_parcels(session):
                 statut="EN_DEPOT",
                 mode_paiement="ESPECES",
                 actif=1,
-                created_at=datetime.utcnow(),
-                updated_at=datetime.utcnow(),
+                created_at=datetime.now(timezone.utc),
+                updated_at=datetime.now(timezone.utc),
             )
             session.add(p)
             created_count += 1

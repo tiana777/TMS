@@ -29,15 +29,15 @@ class Settings(BaseModel):
     API_V1_STR: str = "/api/v1"
 
     # Entreprise / Identité légale par défaut (surchargeable via DB ou .env)
-    COMPANY_NAME: str = os.getenv("COMPANY_NAME", "TMS EXPRESS MADAGASCAR")
-    COMPANY_NIF: str = os.getenv("COMPANY_NIF", "4001234567")
-    COMPANY_STAT: str = os.getenv("COMPANY_STAT", "52291 11 2021 0 10245")
-    COMPANY_RCS: str = os.getenv("COMPANY_RCS", "RCS Antananarivo 2021 B 00123")
-    COMPANY_CIF: str = os.getenv("COMPANY_CIF", "0123456/DGI-J")
-    COMPANY_ADDRESS: str = os.getenv("COMPANY_ADDRESS", "Tsiazotafo / Analakely, Antananarivo 101")
+    COMPANY_NAME: str = os.getenv("COMPANY_NAME", "RASOLONJATOVO TSIORY MANANTSOA TEDD (ARIA BOX)")
+    COMPANY_NIF: str = os.getenv("COMPANY_NIF", "6005585688")
+    COMPANY_STAT: str = os.getenv("COMPANY_STAT", "47110112021004864")
+    COMPANY_RCS: str = os.getenv("COMPANY_RCS", "RCS Antananarivo 2026")
+    COMPANY_CIF: str = os.getenv("COMPANY_CIF", "0141713 / DGI - N")
+    COMPANY_ADDRESS: str = os.getenv("COMPANY_ADDRESS", "Lot II T 70 B Ampandrana Atsinanana, Antananarivo 101")
     COMPANY_PHONE: str = os.getenv("COMPANY_PHONE", "+261 34 00 000 00")
-    COMPANY_EMAIL: str = os.getenv("COMPANY_EMAIL", "contact@tmsexpress.mg")
-    COMPANY_WEBSITE: str = os.getenv("COMPANY_WEBSITE", "www.tmsexpress.mg")
+    COMPANY_EMAIL: str = os.getenv("COMPANY_EMAIL", "contact@ariabox.mg")
+    COMPANY_WEBSITE: str = os.getenv("COMPANY_WEBSITE", "www.ariabox.mg")
     
     # Database
     DATABASE_URL: str = os.getenv(

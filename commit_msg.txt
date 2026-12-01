@@ -1,0 +1,12 @@
+feat(A1): Date de réception modifiable (CDC v5.1.0)
+
+- Migration PG: date_reception, frais_retour, parametres_systeme, audit_log
+- ORM: ParcelORM, ParametreSystemeORM, AuditLogORM
+- Domain: Parcel.date_reception, Parcel.frais_retour
+- DTO: CreateParcelDTO.date_reception, ParcelResponseDTO.date_reception
+- UseCases: _validate_date_reception (>=today, <=today+30j), create_parcel, update_date_reception (RBAC + audit)
+- Repository: mapping date_reception + frais_retour
+- Fix: suppression PROVINCE_AXIS_KEYWORDS (Option 1 - 9 axes CDC seulement)
+- Fix: clamp capacite_max_colis a 30 (anti-surcharge)
+
+Tests: 129/131 passed (2 echecs preexistants non-A1)

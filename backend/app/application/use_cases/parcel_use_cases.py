@@ -1,6 +1,6 @@
 """Parcel Application Use Cases according to Clean Architecture."""
 
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 import re
 from typing import List, Optional
 from sqlalchemy import or_
@@ -163,7 +163,7 @@ class ParcelUseCases:
                 if not user_role:
                     user_role = u.role
 
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         history = ParcelStatusHistoryORM(
             colis_id=colis_id,
             utilisateur_id=user_id,
@@ -225,7 +225,7 @@ class ParcelUseCases:
                     statut_nouveau=h.statut_nouveau,
                     motif=h.motif,
                     details=h.details or h.motif or "Action effectuée sur le flux",
-                    horodatage=h.horodatage.strftime("%d/%m/%Y %H:%M:%S") if h.horodatage else datetime.utcnow().strftime("%d/%m/%Y %H:%M:%S"),
+                    horodatage=h.horodatage.strftime("%d/%m/%Y %H:%M:%S") if h.horodatage else datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M:%S"),
                 )
             )
         return result
@@ -263,11 +263,20 @@ class ParcelUseCases:
             sender_type_enum = SenderType.CYBERMARCHAND
 
         # 5. Domain entity creation with auto-calculated delivery fee if not specified
-        final_fee = (
-            dto.delivery_fee
-            if (dto.delivery_fee is not None and dto.delivery_fee > 0)
-            else AxisAutoDetector.detect_fee(dto.delivery_address)
-        )
+        flux_type = FluxType(dto.flux_type) if dto.flux_type in [f.value for f in FluxType] else FluxType.COD
+        is_province = flux_type == FluxType.PROVINCE
+
+        if is_province:
+            # Province: COD=0 et frais=0 (à récupérer auprès de l'expéditeur)
+            final_fee = 0
+            merchandise_amount = 0
+        else:
+            final_fee = (
+                dto.delivery_fee
+                if (dto.delivery_fee is not None and dto.delivery_fee > 0)
+                else AxisAutoDetector.detect_fee(dto.delivery_address)
+            )
+            merchandise_amount = dto.merchandise_amount
 
         rec_id = dto.receptionniste_id if dto.receptionniste_id is not None else user_id
         rec_nom = dto.receptionniste_nom if dto.receptionniste_nom is not None else user_nom
@@ -311,8 +320,8 @@ class ParcelUseCases:
             designation=dto.designation,
             axis=axis,
             is_manual_axis=is_manual_axis,
-            flux_type=FluxType(dto.flux_type) if dto.flux_type in [f.value for f in FluxType] else FluxType.COD,
-            merchandise_amount=Money(dto.merchandise_amount),
+            flux_type=flux_type,
+            merchandise_amount=Money(merchandise_amount),
             delivery_fee=Money(final_fee),
             receptionniste_id=rec_id,
             receptionniste_nom=rec_nom,

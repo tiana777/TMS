@@ -1,6 +1,6 @@
 """SQLAlchemy 2.0 Repository implementations conforming to Domain interfaces."""
 
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -192,7 +192,7 @@ class PostgresParcelRepository(IParcelRepository):
                 if parcel.derniere_action_at is not None:
                     orm.derniere_action_at = parcel.derniere_action_at
                 orm.actif = 1 if parcel.active else 0
-                orm.updated_at = datetime.utcnow()
+                orm.updated_at = datetime.now(timezone.utc)
                 self.session.commit()
                 self.session.refresh(orm)
                 return self._to_domain(orm)

@@ -1,6 +1,7 @@
 """Unit tests for Priorité 6: Déduction des frais de livraison prépayés au vendeur."""
 
 from unittest.mock import MagicMock
+from types import SimpleNamespace
 import pytest
 from backend.app.application.dtos.parcel_dtos import MarkPrepaidDTO, UpdateParcelStatusDTO
 from backend.app.application.dtos.payout_dtos import CreatePayoutDTO
@@ -41,6 +42,106 @@ def _make_parcel(
 
 
 class TestFraisPrepayesVendeur:
+    @pytest.mark.parametrize(
+        ("location", "repartition", "merchandise_to_reverse", "fee_to_recover", "net_to_vendor"),
+        [
+            ("DIRECT_VENDEUR", "COD_SEUL", 0, 0, 0),
+            ("DIRECT_VENDEUR", "FRAIS_SEUL", 50000, 5000, 45000),
+            ("DIRECT_VENDEUR", "TOUT_VENDEUR", 0, 5000, -5000),
+            ("LIVREUR", None, 50000, 5000, 45000),
+            ("SIEGE", None, 50000, 5000, 45000),
+        ],
+    )
+    def test_payout_matrix_matches_the_actual_cod_and_fee_recipient(
+        self,
+        location,
+        repartition,
+        merchandise_to_reverse,
+        fee_to_recover,
+        net_to_vendor,
+    ):
+        parcel = SimpleNamespace(
+            montant_marchandise=50000,
+            frais_livraison=5000,
+            frais_prepayes_vendeur=False,
+            encaissement_lieu=location,
+            repartition_vendeur=repartition,
+        )
+
+        breakdown = PayoutUseCases._parcel_breakdown(parcel)
+
+        assert breakdown["merchandise_to_reverse"] == merchandise_to_reverse
+        assert breakdown["fee_to_recover"] == fee_to_recover
+        assert breakdown["net_to_vendor"] == net_to_vendor
+
+    def test_payout_breakdown_respects_actual_cod_and_fee_recipient(self):
+        direct_cod = SimpleNamespace(
+            montant_marchandise=50000,
+            frais_livraison=5000,
+            frais_prepayes_vendeur=False,
+            encaissement_lieu="DIRECT_VENDEUR",
+            repartition_vendeur="COD_SEUL",
+        )
+        all_direct = SimpleNamespace(
+            montant_marchandise=50000,
+            frais_livraison=5000,
+            frais_prepayes_vendeur=False,
+            encaissement_lieu="DIRECT_VENDEUR",
+            repartition_vendeur="TOUT_VENDEUR",
+        )
+        courier = SimpleNamespace(
+            montant_marchandise=50000,
+            frais_livraison=5000,
+            frais_prepayes_vendeur=False,
+            encaissement_lieu="LIVREUR",
+            repartition_vendeur=None,
+        )
+
+        cod_only = PayoutUseCases._parcel_breakdown(direct_cod)
+        assert cod_only["merchandise_to_reverse"] == 0
+        assert cod_only["fee_to_recover"] == 0
+
+        cod_and_fee = PayoutUseCases._parcel_breakdown(all_direct)
+        assert cod_and_fee["merchandise_to_reverse"] == 0
+        assert cod_and_fee["fee_to_recover"] == 5000
+        assert cod_and_fee["net_to_vendor"] == -5000
+
+        courier_split = PayoutUseCases._parcel_breakdown(courier)
+        assert courier_split["merchandise_to_reverse"] == 50000
+        assert courier_split["fee_to_recover"] == 5000
+        assert courier_split["net_to_vendor"] == 45000
+
+    def test_three_courier_collections_charge_all_delivery_fees(self):
+        parcels = [
+            SimpleNamespace(
+                montant_marchandise=50000,
+                frais_livraison=5000,
+                frais_prepayes_vendeur=False,
+                encaissement_lieu="LIVREUR",
+                repartition_vendeur=None,
+            ),
+            SimpleNamespace(
+                montant_marchandise=30000,
+                frais_livraison=4000,
+                frais_prepayes_vendeur=False,
+                encaissement_lieu="LIVREUR",
+                repartition_vendeur=None,
+            ),
+            SimpleNamespace(
+                montant_marchandise=20000,
+                frais_livraison=3000,
+                frais_prepayes_vendeur=False,
+                encaissement_lieu="LIVREUR",
+                repartition_vendeur=None,
+            ),
+        ]
+
+        breakdowns = [PayoutUseCases._parcel_breakdown(parcel) for parcel in parcels]
+
+        assert sum(item["fee_to_recover"] for item in breakdowns) == 12000
+        assert sum(item["merchandise_to_reverse"] for item in breakdowns) == 100000
+        assert sum(item["net_to_vendor"] for item in breakdowns) == 88000
+
     def test_full_vendor_prepayment_keeps_delivery_fee_for_sender_remittance(self):
         parcel = _make_parcel(merchandise=50000, fee=4000, status=ParcelStatus.EN_COURS)
 
@@ -309,6 +410,8 @@ class TestFraisPrepayesVendeur:
 
         pending_with_future_cod = PayoutUseCases(session).get_pending_payouts(vendor_id=10)
 
+        # Le futur COD est encaissé par le livreur : ses frais restent une
+        # charge de l'expéditeur et sont déduits du reversement.
         assert pending_with_future_cod[0].net_payable == 4000
 
     def test_negative_payout_keeps_sender_fees_pending(self):

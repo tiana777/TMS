@@ -25,15 +25,8 @@ class LogisticAxis(str, Enum):
     AXE_RN7 = "AXE_RN7"
     AXE_SUD_EST = "AXE_SUD_EST"
 
-    # Province / National Corridors
+    # Province / National (generic)
     AXE_PROVINCE = "AXE_PROVINCE"
-    AXE_PROV_RN2_EST = "AXE_PROV_RN2_EST"
-    AXE_PROV_RN4_OUEST = "AXE_PROV_RN4_OUEST"
-    AXE_PROV_RN6_NORD = "AXE_PROV_RN6_NORD"
-    AXE_PROV_RN7_SUD = "AXE_PROV_RN7_SUD"
-    AXE_PROV_RN7_SUD_OUEST = "AXE_PROV_RN7_SUD_OUEST"
-    AXE_PROV_SUD_EST = "AXE_PROV_SUD_EST"
-    AXE_PROV_RN44_ALAOTRA = "AXE_PROV_RN44_ALAOTRA"
 
     @classmethod
     def _missing_(cls, value):
@@ -64,21 +57,12 @@ class LogisticAxis(str, Enum):
             LogisticAxis.AXE_RN7: "AXE RN7 SUD (Tsiazotafo ➔ Iavoloha / Andoharanofotsy)",
             LogisticAxis.AXE_SUD_EST: "AXE SUD-EST (Tsiazotafo ➔ Ankatso / Alasora)",
             LogisticAxis.AXE_PROVINCE: "AXE PROVINCES & GARES ROUTIÈRES (Coopératives Régionales)",
-            LogisticAxis.AXE_PROV_RN2_EST: "AXE PROVINCE RN2 EST (Tamatave / Moramanga / Sainte-Marie)",
-            LogisticAxis.AXE_PROV_RN4_OUEST: "AXE PROVINCE RN4 NORD-OUEST (Majunga / Maevatanana / Marovoay)",
-            LogisticAxis.AXE_PROV_RN6_NORD: "AXE PROVINCE RN6 GRAND NORD (Diego-Suarez / Nosy Be / Sambava)",
-            LogisticAxis.AXE_PROV_RN7_SUD: "AXE PROVINCE RN7 SUD (Antsirabe / Ambositra / Fianar)",
-            LogisticAxis.AXE_PROV_RN7_SUD_OUEST: "AXE PROVINCE RN7 SUD-OUEST (Tuléar / Morondava)",
-            LogisticAxis.AXE_PROV_SUD_EST: "AXE PROVINCE SUD-EST & ANOSY (Manakara / Fort-Dauphin)",
-            LogisticAxis.AXE_PROV_RN44_ALAOTRA: "AXE PROVINCE RN44 (Ambatondrazaka / Alaotra)",
         }
         if self in labels:
             return labels[self]
         val = str(self.value)
-        if val.startswith("AXE_PROVINCE_"):
-            return f"Axe Province {val.replace('AXE_PROVINCE_', '').replace('_', ' ').title()}"
-        if val.startswith("AXE_PROV_"):
-            return f"Axe Province {val.replace('AXE_PROV_', '').replace('_', ' ').title()}"
+        if val.startswith("AXE_PROVINCE"):
+            return f"Axe Province {val.replace('AXE_PROVINCE_', '').replace('AXE_PROVINCE', 'Gares Routières').replace('_', ' ').strip().title()}"
         return val.replace("AXE_", "Axe ").replace("_", " ").title()
 
     @property
@@ -101,16 +85,9 @@ class LogisticAxis(str, Enum):
             LogisticAxis.AXE_RN7: "Scooter 150cc",
             LogisticAxis.AXE_SUD_EST: "Moto Roadster",
             LogisticAxis.AXE_PROVINCE: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_RN2_EST: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_RN4_OUEST: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_RN6_NORD: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_RN7_SUD: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_RN7_SUD_OUEST: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_SUD_EST: "Navette Gares / Fourgonnette",
-            LogisticAxis.AXE_PROV_RN44_ALAOTRA: "Navette Gares / Fourgonnette",
         }
         if self in vehicles:
             return vehicles[self]
-        if "PROV" in str(self.value).upper():
+        if "PROVINCE" in str(self.value).upper() or "PROV" in str(self.value).upper():
             return "Navette Gares / Fourgonnette"
         return "Deux-roues"

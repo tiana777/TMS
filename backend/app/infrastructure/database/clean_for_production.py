@@ -92,7 +92,6 @@ def clean_database_for_production():
         db.commit()
 
         # 1.C Désactivation des anciens axes virtuels province et déverrouillage des livreurs
-        db.execute(text("UPDATE axes SET actif = 0 WHERE code LIKE 'AXE_PROV%';"))
         db.execute(text("UPDATE livreurs SET assigned_axis = NULL;"))
         db.commit()
 
@@ -314,15 +313,15 @@ def clean_database_for_production():
         if db.query(CompanySettingsORM).count() == 0:
             settings_corp = CompanySettingsORM(
                 app_name="TMS EXPRESS 5.0",
-                company_name="TMS EXPRESS MADAGASCAR",
-                nif="4001234567",
-                stat="52291 11 2021 0 10245",
-                rcs="RCS Antananarivo 2021 B 00123",
-                cif="0123456/DGI-J",
-                address="Tsiazotafo / Analakely, Antananarivo 101",
+                company_name="RASOLONJATOVO TSIORY MANANTSOA TEDD (ARIA BOX)",
+                nif="6005585688",
+                stat="47110112021004864",
+                rcs="RCS Antananarivo 2026",
+                cif="0141713 / DGI - N",
+                address="Lot II T 70 B Ampandrana Atsinanana, Antananarivo 101",
                 phone="+261 34 00 000 00",
-                email="contact@tmsexpress.mg",
-                website="www.tmsexpress.mg",
+                email="contact@ariabox.mg",
+                website="www.ariabox.mg",
                 currency="MGA",
                 footer_text="Merci pour votre confiance. Envois garantis et tracés.",
             )

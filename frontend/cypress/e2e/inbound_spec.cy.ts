@@ -75,7 +75,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     // 2. Fill Row 1 (Urban COD Itaosy)
     cy.wait(500);
     cy.get('[data-testid="input-name-0"]').type("Rasoa Nirina");
-    cy.get('[data-testid="input-phone-0"]').type("0341234567");
+    cy.get('[data-testid="input-phone-0"]').type("0381234567");
     cy.wait(500);
 
     // Check real-time Telma badge appears
@@ -170,10 +170,19 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
   it("devrait charger et prévisualiser un fichier d'importation avec anomalies", () => {
     cy.visit("/import");
 
-    cy.contains("Import de Fichiers Cybermarchands").should("be.visible");
-
-    // Click sample CSV button
-    cy.get('[data-testid="load-sample-btn"]').click();
+    cy.contains("Importation & Reconnaissance de Colis").should("be.visible");
+    cy.get('input[placeholder*="Donneur d\'ordre"]').type("Boutique Test").blur();
+    cy.get('[data-testid="file-upload-input"]').selectFile(
+      {
+        contents: Cypress.Buffer.from(
+          "nom,telephone,adresse,cod,fee\nRasoa Nirina,0381234567,Analakely,45000,3000\nClient Invalide,123,Analakely,0,3000\n",
+          "utf-8",
+        ),
+        fileName: "sample-import.csv",
+        mimeType: "text/csv",
+      },
+      { force: true },
+    );
 
     // Verify parsed rows table
     cy.contains("Prévisualisation des Données Ingestées").should("be.visible");

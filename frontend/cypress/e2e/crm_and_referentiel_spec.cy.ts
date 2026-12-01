@@ -201,8 +201,8 @@ describe("Écran 09 : CRM Expéditeurs & Écran 10 : Référentiel Logistique - 
 
     // Open Statement Modal
     cy.contains("Relevé de Compte").click();
-    cy.contains("Bordereau Officiel de Reversement Financier").should("be.visible");
-    cy.contains("Bordereau Officiel de Reversement Financier")
+    cy.contains("Facture / Bordereau de Reversement Financier").should("be.visible");
+    cy.contains("Facture / Bordereau de Reversement Financier")
       .closest(".fixed")
       .within(() => {
         cy.contains("NET À REVERSER AU DONNEUR D'ORDRE").should("be.visible");

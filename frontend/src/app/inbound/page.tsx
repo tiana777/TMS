@@ -28,6 +28,7 @@ import {
 import { detectMalagasyPhone, sanitizePhoneInput } from "../../lib/phone";
 import {
   detectAxisClient,
+  isProvinceDestination,
   registerCustomZone,
   registerProvinceAxisClient,
   registerDynamicGare,
@@ -62,6 +63,7 @@ interface InboundRow {
   isAxisFallback: boolean;
   isManualAxis?: boolean;
   isManualFee?: boolean;
+  isManualMerchandise?: boolean;
   fluxType: FluxType;
   merchandiseAmount: number;
   deliveryFee: number;
@@ -550,7 +552,6 @@ export default function InboundPage() {
     }
     return axisCode
       .replace("AXE_PROVINCE_", "")
-      .replace("AXE_PROV_", "")
       .replace("AXE_", "")
       .replace(/_/g, " ");
   };
@@ -571,7 +572,6 @@ export default function InboundPage() {
       const cleanUpper = trimmed
         .toUpperCase()
         .replace(/^AXE_PROVINCE_/, "")
-        .replace(/^AXE_PROV_/, "")
         .replace(/^AXE_/, "")
         .replace(/\s+/g, "_");
       finalCode = `AXE_PROVINCE_${cleanUpper}`;
@@ -622,7 +622,6 @@ export default function InboundPage() {
       : `AXE_PROVINCE_${row.axis.toUpperCase().replace(/\s+/g, "_")}`;
     const rawName = cleanCode
       .replace("AXE_PROVINCE_", "")
-      .replace("AXE_PROV_", "")
       .replace("AXE_", "")
       .replace(/_/g, " ")
       .trim();
@@ -716,14 +715,20 @@ export default function InboundPage() {
       // Auto-detect axis and fee when address changes (Tarification automatique CDC 5.3 / manuelle si modifiée)
       if (field === "deliveryAddress") {
         const detection = detectAxisClient(value);
+        const isProvince = detection.axis === "AXE_PROVINCE" || isProvinceDestination(value);
         if (!target.isManualFee) {
-          target.deliveryFee = detection.fee;
+          // Province: frais = 0 (à récupérer auprès de l'expéditeur)
+          target.deliveryFee = isProvince ? 0 : detection.fee;
         }
         if (!target.isManualAxis) {
           target.axis = detection.axis;
           target.isAxisFallback = detection.isFallback;
-          if (detection.axis === "AXE_PROVINCE") {
+          if (isProvince) {
             target.fluxType = "PROVINCE";
+            // Province: COD = 0 (à récupérer auprès de l'expéditeur)
+            if (!target.isManualMerchandise) {
+              target.merchandiseAmount = 0;
+            }
           }
         }
       }
@@ -739,12 +744,21 @@ export default function InboundPage() {
         target.isAxisFallback = false;
         if (value === "AXE_PROVINCE") {
           target.fluxType = "PROVINCE";
+          // Province: frais et COD = 0
+          if (!target.isManualFee) target.deliveryFee = 0;
+          if (!target.isManualMerchandise) target.merchandiseAmount = 0;
         }
       }
 
       // If flux is Course Simple, enforce merchandise = 0
       if (field === "fluxType" && value === "SIMPLE") {
         target.merchandiseAmount = 0;
+      }
+
+      // If flux is PROVINCE, enforce COD=0 and fee=0 (sauf si override manuel)
+      if (field === "fluxType" && value === "PROVINCE") {
+        if (!target.isManualFee) target.deliveryFee = 0;
+        if (!target.isManualMerchandise) target.merchandiseAmount = 0;
       }
 
       copy[index] = target;
@@ -1468,6 +1482,7 @@ export default function InboundPage() {
                       >
                         <option value="" disabled>-- Sélectionner la Gare --</option>
                         <optgroup label="🏢 Gares Routières (➔ Axes)">
+                          <option value="AXE_PROVINCE">Axe Province / Gare à préciser</option>
                           <option value="AXE_CENTRE_2">Gare Ambodivona ➔ Centre Ville 2</option>
                           <option value="AXE_AMBOHIMANGAKELY">Gare Ampasapito ➔ Ambohimangakely</option>
                           <option value="AXE_SABOTSY_NAMEHANA">Gare Andranobevava ➔ Sabotsy Namehana</option>
@@ -1512,6 +1527,7 @@ export default function InboundPage() {
                           <option value="AXE_ALASORA">9. Alasora (By-pass)</option>
                         </optgroup>
                         <optgroup label="🏢 Gares Routières (➔ Axes)">
+                          <option value="AXE_PROVINCE">Axe Province / Gare à préciser</option>
                           <option value="AXE_CENTRE_2">Gare Ambodivona ➔ Centre Ville 2</option>
                           <option value="AXE_AMBOHIMANGAKELY">Gare Ampasapito ➔ Ambohimangakely</option>
                           <option value="AXE_SABOTSY_NAMEHANA">Gare Andranobevava ➔ Sabotsy Namehana</option>

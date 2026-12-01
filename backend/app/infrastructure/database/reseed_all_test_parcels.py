@@ -1,6 +1,6 @@
 """Script to clean and reseed test parcels with 100% realistic production data."""
 
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from sqlalchemy import text
 from backend.app.infrastructure.database.connection import SessionLocal, engine
 from backend.app.infrastructure.persistence.models import (
@@ -146,7 +146,7 @@ def reseed():
             total_theorique_caisse=0.0,
             total_reel_verse=0.0,
             ecart_constate=0.0,
-            created_at=datetime.utcnow() - timedelta(hours=3),
+            created_at=datetime.now(timezone.utc) - timedelta(hours=3),
         )
         db.add(tour_active)
         db.flush()
@@ -159,8 +159,8 @@ def reseed():
             total_theorique_caisse=135000.0,
             total_reel_verse=135000.0,
             ecart_constate=0.0,
-            cloture_a=datetime.utcnow() - timedelta(hours=1),
-            created_at=datetime.utcnow() - timedelta(hours=5),
+            cloture_a=datetime.now(timezone.utc) - timedelta(hours=1),
+            created_at=datetime.now(timezone.utc) - timedelta(hours=5),
         )
         db.add(tour_closed)
         db.flush()
@@ -585,8 +585,8 @@ def reseed():
             parcel = ParcelORM(
                 date_reception=today_str,
                 actif=1,
-                created_at=datetime.utcnow() - timedelta(minutes=inserted_count * 10),
-                updated_at=datetime.utcnow(),
+                created_at=datetime.now(timezone.utc) - timedelta(minutes=inserted_count * 10),
+                updated_at=datetime.now(timezone.utc),
                 **p_data
             )
             db.add(parcel)
@@ -611,7 +611,7 @@ def reseed():
                     statut_precedent="EN_DEPOT",
                     statut_nouveau=parcel.statut,
                     motif=parcel.observation or f"Transition vers statut {parcel.statut}",
-                    horodatage=datetime.utcnow(),
+                    horodatage=datetime.now(timezone.utc),
                 )
                 db.add(h2)
 

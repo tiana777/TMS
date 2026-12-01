@@ -328,6 +328,8 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
         cy.contains("Destinataire / Téléphone").should("be.visible");
         cy.contains("Lieu de livraison").should("be.visible");
         cy.contains("Article / Consigne").should("be.visible");
+        cy.contains("COD / Marchandise").should("be.visible");
+        cy.contains("Frais livraison").should("be.visible");
         cy.contains("Observation").should("be.visible");
         cy.contains("Signature / Heure").should("be.visible");
         cy.get("tbody tr").should("have.length", 2);

@@ -2,7 +2,7 @@
 Implements the exact accounting formula from CDC Section 13.3.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -23,6 +23,76 @@ from backend.app.application.dtos.payout_dtos import (
 class PayoutUseCases:
     def __init__(self, session: Session):
         self.session = session
+
+    @staticmethod
+    def _parcel_breakdown(parcel: ParcelORM) -> dict[str, int]:
+        """Ventile un colis selon le bénéficiaire réel du COD et des frais.
+
+        Un montant déjà encaissé directement par l'expéditeur ne doit pas lui
+        être reversé une seconde fois. Les frais encaissés par le livreur ou
+        le quai restent une charge de livraison de l'expéditeur et sont donc
+        déduits de son reversement. Le cas COD seul remis directement à
+        l'expéditeur reste séparé : les frais sont alors gérés par le livreur
+        ou le quai et ne sont pas récupérés une seconde fois dans ce relevé.
+        """
+        merchandise = int(parcel.montant_marchandise or 0)
+        delivery_fee = int(parcel.frais_livraison or 0)
+        effective_fee = 0 if bool(getattr(parcel, "frais_prepayes_vendeur", False)) else delivery_fee
+        location = parcel.encaissement_lieu or "LIVREUR"
+        repartition = parcel.repartition_vendeur or "COD_SEUL"
+
+        vendor_merchandise = 0
+        vendor_fee = 0
+        courier_merchandise = 0
+        courier_fee = 0
+        siege_merchandise = 0
+        siege_fee = 0
+
+        if location == "SIEGE":
+            siege_merchandise, siege_fee = merchandise, effective_fee
+        elif location == "DIRECT_VENDEUR":
+            if repartition == "COD_SEUL":
+                vendor_merchandise, courier_fee = merchandise, effective_fee
+            elif repartition == "FRAIS_SEUL":
+                courier_merchandise, vendor_fee = merchandise, effective_fee
+            elif repartition == "TOUT_VENDEUR":
+                vendor_merchandise, vendor_fee = merchandise, effective_fee
+        else:
+            courier_merchandise, courier_fee = merchandise, effective_fee
+
+        is_direct_vendor_cod_only = location == "DIRECT_VENDEUR" and repartition == "COD_SEUL"
+        fee_to_recover = (
+            delivery_fee
+            if bool(getattr(parcel, "frais_prepayes_vendeur", False))
+            else 0 if is_direct_vendor_cod_only else delivery_fee
+        )
+        merchandise_to_reverse = max(0, merchandise - vendor_merchandise)
+        return {
+            "merchandise_to_reverse": merchandise_to_reverse,
+            "fee_to_recover": fee_to_recover,
+            "net_to_vendor": merchandise_to_reverse - fee_to_recover,
+            "vendor_merchandise_received": vendor_merchandise,
+            "vendor_fee_received": vendor_fee,
+            "courier_merchandise_received": courier_merchandise,
+            "courier_fee_received": courier_fee,
+            "siege_merchandise_received": siege_merchandise,
+            "siege_fee_received": siege_fee,
+        }
+
+    @classmethod
+    def _parcel_summary(cls, parcel: ParcelORM) -> PayoutParcelSummaryDTO:
+        breakdown = cls._parcel_breakdown(parcel)
+        return PayoutParcelSummaryDTO(
+            id=parcel.id,
+            tracking_number=parcel.numero_bordereau,
+            recipient_name=parcel.client_nom,
+            merchandise_amount=int(parcel.montant_marchandise),
+            delivery_fee=int(parcel.frais_livraison),
+            status=parcel.statut,
+            reception_date=parcel.date_reception,
+            frais_prepayes_vendeur=bool(getattr(parcel, "frais_prepayes_vendeur", False)),
+            **breakdown,
+        )
 
     def get_pending_payouts(self, vendor_id: Optional[int] = None) -> List[PendingPayoutSummaryDTO]:
         """Calculates balances pending remittance, including prepaid delivery fees."""
@@ -59,23 +129,12 @@ class PayoutUseCases:
             if not vendor:
                 continue
 
-            tot_merch = int(sum(p.montant_marchandise for p in v_parcels))
-            tot_fees = int(sum(p.frais_livraison for p in v_parcels))
+            breakdowns = [self._parcel_breakdown(p) for p in v_parcels]
+            tot_merch = sum(b["merchandise_to_reverse"] for b in breakdowns)
+            tot_fees = sum(b["fee_to_recover"] for b in breakdowns)
             net = tot_merch - tot_fees
 
-            parcels_dto = [
-                PayoutParcelSummaryDTO(
-                    id=p.id,
-                    tracking_number=p.numero_bordereau,
-                    recipient_name=p.client_nom,
-                    merchandise_amount=int(p.montant_marchandise),
-                    delivery_fee=int(p.frais_livraison),
-                    status=p.statut,
-                    reception_date=p.date_reception,
-                    frais_prepayes_vendeur=bool(getattr(p, "frais_prepayes_vendeur", False)),
-                )
-                for p in v_parcels
-            ]
+            parcels_dto = [self._parcel_summary(p) for p in v_parcels]
 
             results.append(
                 PendingPayoutSummaryDTO(
@@ -91,6 +150,8 @@ class PayoutUseCases:
                     net_payable=net,
                     net_payable_formatted=f"{net:,} Ar".replace(",", "\u00a0"),
                     eligible_parcels=parcels_dto,
+                    total_marchandise_a_reverser=tot_merch,
+                    total_frais_a_recuperer=tot_fees,
                 )
             )
 
@@ -136,8 +197,9 @@ class PayoutUseCases:
         ref_seq = str(count_today + 1).zfill(4)
         reference_reversement = f"REV-{today_compact}-{ref_seq}"
 
-        tot_merch = int(sum(p.montant_marchandise for p in parcels))
-        tot_fees = int(sum(p.frais_livraison for p in parcels))
+        breakdowns = [self._parcel_breakdown(p) for p in parcels]
+        tot_merch = sum(b["merchandise_to_reverse"] for b in breakdowns)
+        tot_fees = sum(b["fee_to_recover"] for b in breakdowns)
         # Formula CDC 13.3: Net = Total Merch - Delivery Fees + Disputes Compensation
         solde_net = tot_merch - tot_fees + dto.indemnisation_litiges
         if solde_net < 0:
@@ -167,7 +229,7 @@ class PayoutUseCases:
         for p in parcels:
             p.reversement_id = payout.id
             p.statut_reversement = "REVERSE"
-            p.updated_at = datetime.utcnow()
+            p.updated_at = datetime.now(timezone.utc)
 
         self.session.commit()
         self.session.refresh(payout)
@@ -202,19 +264,7 @@ class PayoutUseCases:
         parcels: List[ParcelORM],
     ) -> PayoutResponseDTO:
         net = int(payout.solde_net_verse)
-        parcels_dto = [
-            PayoutParcelSummaryDTO(
-                id=p.id,
-                tracking_number=p.numero_bordereau,
-                recipient_name=p.client_nom,
-                merchandise_amount=int(p.montant_marchandise),
-                delivery_fee=int(p.frais_livraison),
-                status=p.statut,
-                reception_date=p.date_reception,
-                frais_prepayes_vendeur=bool(getattr(p, "frais_prepayes_vendeur", False)),
-            )
-            for p in parcels
-        ]
+        parcels_dto = [self._parcel_summary(p) for p in parcels]
 
         return PayoutResponseDTO(
             id=payout.id,
@@ -236,4 +286,6 @@ class PayoutUseCases:
             notes=payout.notes,
             created_at=payout.created_at.strftime("%Y-%m-%d %H:%M:%S") if payout.created_at else "",
             colis=parcels_dto,
+            total_marchandise_a_reverser=int(payout.total_marchandise_encaissee),
+            total_frais_a_recuperer=int(payout.total_frais_livraison_deduits),
         )

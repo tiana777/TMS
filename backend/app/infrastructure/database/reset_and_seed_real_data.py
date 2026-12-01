@@ -10,7 +10,7 @@ Effectue :
 """
 
 import sys
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from sqlalchemy import text
 from backend.app.infrastructure.database.connection import SessionLocal, engine
 from backend.app.infrastructure.persistence.models import (
@@ -33,7 +33,7 @@ from backend.app.infrastructure.security.auth import hash_password
 def run_reset_and_seed():
     db = SessionLocal()
     today_str = date.today().strftime("%Y-%m-%d")
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
 
     print(f"=== INITIALISATION : DATE DU JOUR RETENUE = {today_str} ===")
 

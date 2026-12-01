@@ -50,13 +50,16 @@ import { Courier, LogisticAxis, Parcel, Tour, UserItem } from "@/types";
 import { getTodayDateString } from "@/lib/date";
 
 const GARE_FILTERS = [
-  { id: "ALL", label: "Toutes les Gares", short: "Toutes Gares" },
-  { id: "Ambodivona", label: "Gare Ambodivona (RN2 Est - AXE_CENTRE_2)", short: "Ambodivona" },
-  { id: "Fasan'ny Karana", label: "Gare Fasan'ny Karana (RN7 Sud - AXE_IAVOLOHA)", short: "Fasan'ny Karana" },
-  { id: "Andohatapenaka", label: "Gare Andohatapenaka (RN4 Ouest - AXE_ITAOSY)", short: "Andohatapenaka" },
-  { id: "Anosibe", label: "Gare Anosibe (AXE_AMPITATAFIKA)", short: "Anosibe" },
-  { id: "Ampasapito", label: "Gare Ampasapito (AXE_AMBOHIMANGAKELY)", short: "Ampasapito" },
-  { id: "Andranobevava", label: "Gare Andranobevava (AXE_SABOTSY_NAMEHANA)", short: "Andranobevava" },
+  { id: "ALL", label: "Toutes les Gares", short: "Toutes Gares", keywords: [] as string[] },
+  { id: "Ambodivona", label: "Gare Ambodivona (Cotisse, Trans Texpress) → RN2 Est / Toamasina", short: "Ambodivona", keywords: ["ambodivona", "cotisse", "trans texpress", "toamasina", "tamatave"] },
+  { id: "Fasan'ny Karana", label: "Gare Fasan'ny Karana / Ankadimbahoaka (Kofmad, Soatrans) → RN7 Sud", short: "Fasan'ny Karana", keywords: ["fasan'ny karana", "fasankarana", "ankadimbahoaka", "kofmad", "soatrans", "antsirabe", "fianarantsoa"] },
+  { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (Besady) → RN4 Nord-Ouest / Mahajanga", short: "Andohatapenaka", keywords: ["andohatapenaka", "maki", "besady", "mahajanga", "majunga"] },
+  { id: "Anosibe", label: "Gare Anosibe → Ampitatafika", short: "Anosibe", keywords: ["anosibe"] },
+  { id: "Ampasapito", label: "Gare Ampasapito → Ambohimangakely", short: "Ampasapito", keywords: ["ampasapito"] },
+  { id: "Andranobevava", label: "Gare Andranobevava → Sabotsy Namehana", short: "Andranobevava", keywords: ["andranobevava"] },
+  { id: "Behoririka", label: "Gare Behoririka → Centre Ville 1", short: "Behoririka", keywords: ["behoririka"] },
+  { id: "Anosizato", label: "Gare Anosizato → Ampitatafika", short: "Anosizato", keywords: ["anosizato"] },
+  { id: "Amoronakona", label: "Gare Amoronakona → Alasora", short: "Amoronakona", keywords: ["amoronakona"] },
 ];
 
 export default function DispatchProvincePage() {
@@ -271,8 +274,10 @@ export default function DispatchProvincePage() {
       }
     }
     if (selectedGare !== "ALL") {
-      const textToSearch = `${p.delivery_address} ${p.axis_label}`.toLowerCase();
-      if (!textToSearch.includes(selectedGare.toLowerCase())) return false;
+      const gareFilter = GARE_FILTERS.find((g) => g.id === selectedGare);
+      const keywords = gareFilter?.keywords?.length ? gareFilter.keywords : [selectedGare.toLowerCase()];
+      const textToSearch = `${p.delivery_address} ${p.axis_label} ${(p as any).partner_name || (p as any).nom_partenaire || ""}`.toLowerCase();
+      if (!keywords.some((k) => textToSearch.includes(k.toLowerCase()))) return false;
     }
     if (searchQuery.trim() !== "") {
       const q = searchQuery.toLowerCase();

@@ -304,6 +304,8 @@ describe("Dispatching - Séparation Ville vs Province & Capacité Paramétrable 
     cy.visit("/dispatch");
     cy.wait(800);
 
+    cy.get('[data-cy="select-courier"]').select("1");
+
     // Sélectionner les 3 colis urbains
     cy.get('[data-cy="parcel-row-101"]').find('input[type="checkbox"]').check();
     cy.get('[data-cy="parcel-row-102"]').find('input[type="checkbox"]').check();

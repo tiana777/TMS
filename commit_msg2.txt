@@ -1,0 +1,6 @@
+fix: Corrige 2 tests en echec
+
+- test_parcel_creation_and_lifecycle_via_rest: telephone 0341234567 -> 0381234567 (TELMA prefix)
+- test_courier_creation_by_supervisor_and_admin: login superviseur/super123 -> directeur/directeur123 (utilisateur seedé)
+
+Result: 131/131 tests passed

@@ -27,6 +27,7 @@ import {
 import { Parcel, Vendor, Payout, Courier } from "@/types";
 import { sanitizePhoneInput } from "@/lib/phone";
 import { getTodayDateString } from "@/lib/date";
+import { calculateVendorPayoutBreakdown } from "@/lib/cashSettlement";
 import { useCompany } from "@/context/CompanyContext";
 import {
   createPayout,
@@ -266,13 +267,21 @@ export default function CRMVendorsPage() {
   // Financial reconciliation for vendor
   // For Cybermarchand: Net à reverser = Total COD perçu - Frais de livraison TMS (CDC §13.3)
   const totalCodCollected = unreversedDeliveredParcels.reduce(
-    (sum, p) => sum + (p.merchandise_amount || 0),
+    (sum, p) => sum + calculateVendorPayoutBreakdown(p).merchandiseToReverse,
     0,
   );
   const totalDeliveryFees = unreversedDeliveredParcels.reduce(
-    (sum, p) => sum + (p.delivery_fee || 0),
+    (sum, p) => sum + calculateVendorPayoutBreakdown(p).feeToRecover,
     0,
   );
+  const totalCodAlreadyReceivedByVendor = unreversedDeliveredParcels.reduce(
+    (sum, p) => sum + calculateVendorPayoutBreakdown(p).vendorMerchandiseReceived,
+    0,
+  );
+  const totalFeesAlreadyReceivedByOperations = unreversedDeliveredParcels.reduce((sum, p) => {
+    const split = calculateVendorPayoutBreakdown(p);
+    return sum + split.courierFeeReceived + split.siegeFeeReceived;
+  }, 0);
   const netDueToVendor = totalCodCollected - totalDeliveryFees;
 
   const getCourierName = (parcel: Parcel) => {
@@ -485,6 +494,7 @@ export default function CRMVendorsPage() {
                       <span>Modifier</span>
                     </button>
                     <button
+                      data-cy="open-vendor-statement"
                       onClick={() => setIsStatementModalOpen(true)}
                       className="p-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg transition text-[10px] font-bold flex items-center gap-1 shadow-sm whitespace-nowrap"
                     >
@@ -942,14 +952,14 @@ export default function CRMVendorsPage() {
       {/* MODAL 3 : Bordereau de Reversement & Relevé Financier */}
       {isStatementModalOpen && selectedVendor && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 print:p-0 print:static print:inset-auto print:bg-transparent print:block print:overflow-visible">
-          <div className="bg-white w-full max-w-[96vw] 2xl:max-w-7xl min-w-0 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:h-auto print:overflow-visible print:border-none print:shadow-none print:rounded-none print:static print:w-full">
+          <div data-cy="vendor-statement-modal" className="bg-white w-full max-w-[96vw] 2xl:max-w-7xl min-w-0 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:h-auto print:overflow-visible print:border-none print:shadow-none print:rounded-none print:static print:w-full">
             
             {/* Header Modal Bar (Screen only) */}
             <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white text-slate-900 print:hidden shrink-0">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-blue-600" />
                 <h3 className="text-sm font-bold text-slate-900">
-                  Bordereau Officiel de Reversement Financier
+                  Facture / Bordereau de Reversement Financier
                 </h3>
               </div>
               <button
@@ -1057,7 +1067,8 @@ export default function CRMVendorsPage() {
                       {sortedVendorParcels.map((p) => {
                         const isDelivered = ["LIVRE", "ENCAISSE", "LIVRE_ENCAISSE", "CLOTURE_CAISSE"].includes(p.status);
                         const isProvince = p.flux_type === "PROVINCE" || p.axis.includes("PROV");
-                        const parcelNetDue = p.merchandise_amount - p.delivery_fee;
+                        const payoutBreakdown = calculateVendorPayoutBreakdown(p);
+                        const parcelNetDue = payoutBreakdown.netToVendor;
                         const isAlreadyRemitted = Boolean(p.remittance_id) || p.remittance_status === "REVERSE";
                         const isDirectSenderPaid = p.payment_method === "MVOLA" && (
                           (p.observation && p.observation.toLowerCase().includes("direct")) ||
@@ -1123,9 +1134,21 @@ export default function CRMVendorsPage() {
                             </td>
                             <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right font-medium text-slate-700 whitespace-nowrap text-xs print:text-[8.5px] font-mono">
                               {p.merchandise_amount.toLocaleString("fr-FR")} Ar
+                              <span className="block text-[9px] font-sans font-semibold text-emerald-700 print:text-black">
+                                À reverser : {payoutBreakdown.merchandiseToReverse.toLocaleString("fr-FR")} Ar
+                              </span>
+                              <span className="block text-[8px] font-sans text-slate-500 print:text-black">
+                                Reçu par : {payoutBreakdown.vendorMerchandiseReceived > 0 ? "Expéditeur" : payoutBreakdown.siegeMerchandiseReceived > 0 ? "Quai" : "Livreur"}
+                              </span>
                             </td>
                             <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right text-slate-600 text-xs print:text-[8.5px] font-mono">
                               <span className="whitespace-nowrap">{p.delivery_fee.toLocaleString("fr-FR")} Ar</span>
+                              <span className="block text-[9px] font-sans font-semibold text-rose-700 print:text-black">
+                                À récupérer : {payoutBreakdown.feeToRecover.toLocaleString("fr-FR")} Ar
+                              </span>
+                              <span className="block text-[8px] font-sans text-slate-500 print:text-black">
+                                Reçu par : {payoutBreakdown.vendorFeeReceived > 0 ? "Expéditeur" : payoutBreakdown.siegeFeeReceived > 0 ? "Quai" : "Livreur"}
+                              </span>
                               {p.frais_prepayes_vendeur && (
                                 <span className="block text-[9px] leading-tight font-sans font-bold text-amber-700">
                                   Prépayés vendeur (déduits)
@@ -1186,6 +1209,14 @@ export default function CRMVendorsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 font-semibold text-slate-500 print:text-black text-xs print:text-[8.5px]">
                   <span>Frais de Livraison TMS à récupérer auprès de l'expéditeur :</span>
                   <span className="shrink-0 font-mono font-bold text-rose-600 print:text-black">{totalDeliveryFees.toLocaleString("fr-FR")} Ar</span>
+                </div>
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-xs print:text-[8.5px] text-slate-500">
+                  <span>COD déjà reçu directement par l&apos;expéditeur (non reversé) :</span>
+                  <span className="shrink-0 font-mono font-bold">{totalCodAlreadyReceivedByVendor.toLocaleString("fr-FR")} Ar</span>
+                </div>
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-xs print:text-[8.5px] text-slate-500">
+                  <span>Frais déjà reçus par livreur / quai (référencés dans le relevé) :</span>
+                  <span className="shrink-0 font-mono font-bold">{totalFeesAlreadyReceivedByOperations.toLocaleString("fr-FR")} Ar</span>
                 </div>
                 <div className="flex flex-wrap items-baseline justify-between gap-2 font-black text-sm print:text-xs text-slate-900 print:text-black pt-2 border-t border-slate-200 print:border-slate-300">
                   <span className={`min-w-0 ${netDueToVendor < 0 ? "text-rose-700 print:text-black" : "text-blue-900 print:text-black"}`}>

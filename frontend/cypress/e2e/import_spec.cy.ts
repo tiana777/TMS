@@ -20,6 +20,7 @@ describe("Import CSV/Excel - Colonnes COD, Fee et Axe éditables (Priorité 10)"
 
     cy.visit("/import");
     cy.wait(["@getAxes", "@getVendors"]);
+    cy.get('input[placeholder*="Donneur d\'ordre"]').type("Boutique Test").blur();
   });
 
   it("remplit cod=0 et fee depuis l'axe, permet de modifier axe/cod/fee avant enregistrement", () => {

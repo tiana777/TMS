@@ -158,7 +158,7 @@ class TourUseCases:
                 statut_precedent=old_status.value,
                 statut_nouveau=ParcelStatus.ASSIGNE.value,
                 motif=assignment_motif,
-                horodatage=datetime.utcnow(),
+                horodatage=datetime.now(timezone.utc),
             )
             self.db.add(history)
 
@@ -249,7 +249,7 @@ class TourUseCases:
             statut_precedent=old_status.value,
             statut_nouveau=ParcelStatus.EN_DEPOT.value,
             motif=f"Désassigné de la tournée #{tour_id} et réintégré au stock",
-            horodatage=datetime.utcnow(),
+            horodatage=datetime.now(timezone.utc),
         )
         self.db.add(history)
         self.db.commit()
@@ -283,7 +283,7 @@ class TourUseCases:
                 statut_precedent=ParcelStatus.ASSIGNE.value,
                 statut_nouveau=ParcelStatus.EN_COURS.value,
                 motif="Départ en tournée de distribution",
-                horodatage=datetime.utcnow(),
+                horodatage=datetime.now(timezone.utc),
             )
             self.db.add(history)
         self.db.commit()
@@ -469,7 +469,7 @@ class DisputeUseCases:
             montant_verse=float(amount.amount),
             mode_remboursement=dto.mode or "COMPTANT",
             reference_piece_comptable=f"REC-{saved.reference_litige}-{int(datetime.now().timestamp())}",
-            horodatage=datetime.utcnow(),
+            horodatage=datetime.now(timezone.utc),
         )
         self.db.add(rep)
         self.db.commit()
@@ -690,7 +690,7 @@ class CourierUseCases:
                 score_global=result.global_score,
                 palier=result.tier.value,
                 montant_prime=float(result.bonus_amount.amount),
-                calcule_a=datetime.utcnow(),
+                calcule_a=datetime.now(timezone.utc),
             )
             self.db.add(eval_orm)
         else:
@@ -702,7 +702,7 @@ class CourierUseCases:
             eval_orm.score_global = result.global_score
             eval_orm.palier = result.tier.value
             eval_orm.montant_prime = float(result.bonus_amount.amount)
-            eval_orm.calcule_a = datetime.utcnow()
+            eval_orm.calcule_a = datetime.now(timezone.utc)
         self.db.commit()
 
         courier = self.repo.get_by_id(result.livreur_id)

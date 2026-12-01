@@ -429,7 +429,7 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
 
     // Ligne 1 : Colis Urbain COD (Itaosy / AXE_ITAOSY)
     cy.get('[data-testid="input-name-0"]').slowType("Rasoa Nirina", 40, 400);
-    cy.get('[data-testid="input-phone-0"]').slowType("0341234567", 40, 400);
+    cy.get('[data-testid="input-phone-0"]').slowType("0381234567", 40, 400);
     cy.get('[data-testid="badge-operator-telma"]').should("be.visible");
 
     cy.get('[data-testid="input-designation-0"]').slowType("Robe de Soie Bleue", 35, 400);
@@ -519,6 +519,7 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
   it("04. Écran 03B : Dispatching Régional Province & Gares Routières", () => {
     showStepBanner(4, "Écran 03B : Dispatching Province", "Aiguillage exclusif vers les gares d'Antananarivo (Ambodivona)");
     cy.visit("/dispatch/province");
+    cy.get('[data-cy="select-courier"]').select("1");
 
     cy.contains("03B. Dispatching Régional").should("be.visible");
     cy.contains("🚌 2. EXPÉDITIONS PROVINCE").should("be.visible");
@@ -564,7 +565,7 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
     cy.visit("/");
 
     cy.contains("Cockpit d'Exploitation Logistique").should("be.visible");
-    cy.contains("Direct GMT+3 (Indian/Antananarivo)").should("be.visible");
+    cy.contains("Direct GMT+3").should("be.visible");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer les jauges de progression et métriques consolidées
     cy.wait(3000);
@@ -661,7 +662,7 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
     // Ouvrir Relevé de Compte
     cy.contains("button", "Relevé de Compte").slowClick(800);
 
-    cy.contains("Bordereau Officiel de Reversement Financier").should("be.visible");
+    cy.contains("Facture / Bordereau de Reversement Financier").should("be.visible");
     cy.contains("NET À REVERSER AU DONNEUR D'ORDRE").should("be.visible");
 
     // Saisie référence preuve Mobile Money

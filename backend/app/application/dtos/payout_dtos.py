@@ -22,6 +22,15 @@ class PayoutParcelSummaryDTO(BaseModel):
     status: str
     reception_date: str
     frais_prepayes_vendeur: bool = False
+    merchandise_to_reverse: int = 0
+    fee_to_recover: int = 0
+    net_to_vendor: int = 0
+    vendor_merchandise_received: int = 0
+    vendor_fee_received: int = 0
+    courier_merchandise_received: int = 0
+    courier_fee_received: int = 0
+    siege_merchandise_received: int = 0
+    siege_fee_received: int = 0
 
 
 class PayoutResponseDTO(BaseModel):
@@ -44,6 +53,8 @@ class PayoutResponseDTO(BaseModel):
     notes: Optional[str] = None
     created_at: str
     colis: List[PayoutParcelSummaryDTO] = []
+    total_marchandise_a_reverser: int = 0
+    total_frais_a_recuperer: int = 0
 
 
 class PendingPayoutSummaryDTO(BaseModel):
@@ -59,3 +70,5 @@ class PendingPayoutSummaryDTO(BaseModel):
     net_payable: int
     net_payable_formatted: str
     eligible_parcels: List[PayoutParcelSummaryDTO] = []
+    total_marchandise_a_reverser: int = 0
+    total_frais_a_recuperer: int = 0
