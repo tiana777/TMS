@@ -144,6 +144,11 @@ export default function InboundPage() {
   const [modalError, setModalError] = useState<string | null>(null);
   const [zoneSuccessMessage, setZoneSuccessMessage] = useState<string | null>(null);
 
+  // Modal for unknown gare/cooperative detection
+  const [unknownGares, setUnknownGares] = useState<{ name: string; axis: string; type: string }[]>([]);
+  const [isCreateGareModalOpen, setIsCreateGareModalOpen] = useState(false);
+  const [isCreatingGare, setIsCreatingGare] = useState(false);
+
   // Receptionist Desk & Role State (Synchronisé avec l'authentification officielle)
   const [currentUserRole, setCurrentUserRole] = useState<UserRole>("SUPER_ADMIN");
   const [currentUserName, setCurrentUserName] = useState<string>("Super Administrateur");
@@ -172,6 +177,45 @@ export default function InboundPage() {
     setNewVendorContact(contactPerson.trim());
     setNewVendorError(null);
     setIsNewSenderModalOpen(true);
+  };
+
+  // Detect unknown gares/cooperatives in rows
+  const detectUnknownGares = async (inboundRows: InboundRow[]) => {
+    const garePattern = /gare\s+([a-zà-ÿ\-]+)/i;
+    const coopPattern = /(?:coop|coopérative|cooperative)\s+([a-zà-ÿ\-]+)/i;
+    const detected: { name: string; axis: string; type: string }[] = [];
+    const existingNames = new Set<string>();
+
+    for (const row of inboundRows) {
+      const addr = row.deliveryAddress || "";
+      const gareMatch = addr.match(garePattern);
+      const coopMatch = addr.match(coopPattern);
+      const name = gareMatch?.[1] || coopMatch?.[1];
+      if (name) {
+        const fullName = (gareMatch ? "Gare " : "Coopérative ") + name.charAt(0).toUpperCase() + name.slice(1);
+        if (!existingNames.has(fullName.toLowerCase())) {
+          existingNames.add(fullName.toLowerCase());
+          detected.push({
+            name: fullName,
+            axis: row.axis,
+            type: gareMatch ? "GARE" : "COOPERATIVE",
+          });
+        }
+      }
+    }
+
+    if (detected.length > 0) {
+      const { fetchPartners } = await import("../../lib/api");
+      const partners = await fetchPartners();
+      const existingPartnerNames = new Set(partners.map((p: any) => p.nom.toLowerCase()));
+      const unknown = detected.filter((g) => !existingPartnerNames.has(g.name.toLowerCase()));
+      if (unknown.length > 0) {
+        setUnknownGares(unknown);
+        setIsCreateGareModalOpen(true);
+        return false;
+      }
+    }
+    return true;
   };
 
   const handleConfirmAddNewVendor = async () => {
@@ -817,6 +861,10 @@ export default function InboundPage() {
         return;
       }
     }
+
+    // Check for unknown gares/cooperatives
+    const canProceed = await detectUnknownGares(rows);
+    if (!canProceed) return;
 
     setIsSubmitting(true);
     try {
@@ -2579,6 +2627,70 @@ export default function InboundPage() {
                     <Check className="w-3.5 h-3.5" /> Enregistrer & Sélectionner
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: NOUVELLES GARES/COOPERATIVES DETECTEES */}
+      {isCreateGareModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Gares/Coopératives non répertoriées</h3>
+                <p className="text-xs text-slate-500">Créez-les avant de continuer la réception.</p>
+              </div>
+            </div>
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {unknownGares.map((g, idx) => (
+                <div key={idx} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600 text-xs font-bold">
+                    {g.type === "GARE" ? "🚌" : "🏢"}
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-bold text-slate-800">{g.name}</p>
+                    <p className="text-[10px] text-slate-500">Axe: {g.axis}</p>
+                  </div>
+                  <span className="rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-700">
+                    {g.type}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => { setIsCreateGareModalOpen(false); setUnknownGares([]); }} className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-600">
+                Annuler
+              </button>
+              <button
+                type="button"
+                disabled={isCreatingGare}
+                onClick={async () => {
+                  setIsCreatingGare(true);
+                  try {
+                    const { createPartner } = await import("../../lib/api");
+                    for (const g of unknownGares) {
+                      await createPartner({ nom: g.name, type: g.type, gare_rattachement: g.name });
+                    }
+                    setIsCreateGareModalOpen(false);
+                    setUnknownGares([]);
+                    // Retry submit
+                    const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
+                    handleSubmit(fakeEvent);
+                  } catch (e: any) {
+                    setErrorMessage(`Erreur: ${e.message}`);
+                  } finally {
+                    setIsCreatingGare(false);
+                  }
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                {isCreatingGare ? "Création..." : "Créer et continuer"}
               </button>
             </div>
           </div>
