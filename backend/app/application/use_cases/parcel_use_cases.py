@@ -305,6 +305,35 @@ class ParcelUseCases:
                 self.db.flush()
         effective_vendor_id = vendor.id
 
+        # Auto-register unknown gare/cooperative in the referential
+        from backend.app.infrastructure.persistence.models import PartnerORM
+        from backend.app.domain.services.axis_detector import normalize_text, GARE_KEYWORDS, GARE_ROUTIERE_TO_AXIS
+        addr_lower = (dto.delivery_address or "").lower()
+        if "gare" in addr_lower or "cooperative" in addr_lower or "coop" in addr_lower:
+            # Extract potential gare name (simple heuristic: after "gare" keyword)
+            import re
+            gare_match = re.search(r'gare\s+([a-zà-ÿ\-]+)', addr_lower)
+            if gare_match:
+                gare_name = gare_match.group(1).title()
+                existing = self.db.query(PartnerORM).filter(PartnerORM.nom.ilike(f"%{gare_name}%")).first()
+                if not existing:
+                    # Determine axis from gare name or use detected axis
+                    gare_axis = None
+                    for known_gare, ax in GARE_ROUTIERE_TO_AXIS.items():
+                        if normalize_text(gare_name) in normalize_text(known_gare) or normalize_text(known_gare) in normalize_text(gare_name):
+                            gare_axis = ax.value
+                            break
+                    if not gare_axis:
+                        gare_axis = axis.value
+                    new_partner = PartnerORM(
+                        nom=gare_name,
+                        type="GARE",
+                        gare_rattachement=gare_name,
+                        actif=1,
+                    )
+                    self.db.add(new_partner)
+                    self.db.flush()
+
         parcel = Parcel(
             tracking_number=tracking_number,
             reception_date=reception_date,
