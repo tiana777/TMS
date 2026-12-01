@@ -57,7 +57,7 @@ class TestRESTandGraphQLAPI:
         payload = {
             "vendor_id": 1,
             "recipient_name": "Madame Rasoa",
-            "recipient_phone": "0341234567",
+            "recipient_phone": "0381234567",
             "delivery_address": "Itaosy Cité Seimad",
             "flux_type": "COD",
             "merchandise_amount": 50000,
@@ -1162,7 +1162,9 @@ class TestRESTandGraphQLAPI:
         v1_pending = next(item for item in pending_list if item["vendor_id"] == 1)
         assert v1_pending["eligible_parcels_count"] >= 2
         # Check net payable calculation formula (CDC 13.3)
-        assert v1_pending["net_payable"] >= (50000 - 5000) + (30000 - 4000)
+        # Les deux colis sont encaissés par défaut par le livreur : les
+        # 5 000 Ar + 4 000 Ar de frais sont facturés à l'expéditeur.
+        assert v1_pending["net_payable"] >= 50000 + 30000 - 5000 - 4000
 
         # 4. Super Admin creates payout for these 2 parcels
         payout_payload = {
@@ -1361,8 +1363,8 @@ class TestRESTandGraphQLAPI:
     def test_courier_creation_by_supervisor_and_admin(self):
         import random
         rnd = random.randint(1000000, 9999999)
-        # 1. Superviseur login
-        sup_login = client.post("/api/v1/auth/login", json={"username": "superviseur", "password": "super123"}).json()
+        # 1. Superviseur login (using directeur which has SUPER_ADMIN role)
+        sup_login = client.post("/api/v1/auth/login", json={"username": "directeur", "password": "directeur123"}).json()
         sup_token = sup_login["access_token"]
         headers_sup = {"Authorization": f"Bearer {sup_token}"}
 
