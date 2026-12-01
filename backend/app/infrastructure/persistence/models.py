@@ -224,6 +224,7 @@ class ParcelORM(Base):
     repartition_vendeur = Column(String(40), nullable=True)
     montant_encaisse_livreur = Column(Float, nullable=True)
     montant_encaisse_vendeur = Column(Float, nullable=True)
+    frais_retour = Column(Float, default=0.0, nullable=False)
     reversement_id = Column(Integer, ForeignKey("reversements_vendeurs.id"), nullable=True, index=True)
     statut_reversement = Column(
         String(30),
@@ -418,5 +419,37 @@ class CompanySettingsORM(Base):
     footer_text = Column(String(255), default="Merci pour votre confiance. Envois garantis et tracés.", nullable=True)
     logo_url = Column(Text, nullable=True)  # URL ou Data URL base64 de l'image de marque
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class ParametreSystemeORM(Base):
+    """Paramètres système dynamiques (A1, A4, A7)."""
+    __tablename__ = "parametres_systeme"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    code = Column(String(50), unique=True, nullable=False, index=True)
+    valeur = Column(Text, nullable=False)
+    description = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class AuditLogORM(Base):
+    """Journal d'audit transverse (A1, A6)."""
+    __tablename__ = "audit_log"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    utilisateur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=False, index=True)
+    action = Column(String(100), nullable=False)
+    entite = Column(String(50), nullable=False, index=True)
+    entite_id = Column(Integer, nullable=True, index=True)
+    details = Column(Text, nullable=True)
+    horodatage = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    utilisateur = relationship("UserORM")
+
+    __table_args__ = (
+        Index("idx_audit_log_entite", "entite", "entite_id"),
+        Index("idx_audit_log_user", "utilisateur_id"),
+        Index("idx_audit_log_date", "horodatage"),
+    )
 
 

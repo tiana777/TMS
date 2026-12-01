@@ -18,7 +18,8 @@ class CreateParcelDTO(BaseModel):
     merchandise_amount: int = 0
     delivery_fee: Optional[int] = None
     tracking_number: Optional[str] = None
-    reception_date: Optional[str] = None  # YYYY-MM-DD
+    reception_date: Optional[str] = None  # YYYY-MM-DD (legacy, mapped to created_at)
+    date_reception: Optional[str] = None  # YYYY-MM-DD (A1: date de réception métier, défaut = aujourd'hui)
     axis: Optional[str] = None  # If None, auto-detected!
     is_manual_axis: bool = False
     receptionniste_id: Optional[int] = None
@@ -108,6 +109,7 @@ class ParcelResponseDTO(BaseModel):
     id: int
     tracking_number: str
     reception_date: str
+    date_reception: str  # A1: date de réception métier
     vendor_id: int
     sender_type: str = "CYBERMARCHAND"
     sender_name: Optional[str] = None

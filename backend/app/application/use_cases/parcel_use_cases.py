@@ -1,6 +1,6 @@
 """Parcel Application Use Cases according to Clean Architecture."""
 
-from datetime import datetime
+from datetime import datetime, date
 import re
 from typing import List, Optional
 from sqlalchemy import or_
@@ -38,6 +38,32 @@ class ParcelUseCases:
         self.db = db
         self.repo = PostgresParcelRepository(db)
 
+    def _get_param(self, code: str, default: str = "") -> str:
+        """Get parameter from parametres_systeme table."""
+        from backend.app.infrastructure.persistence.models import ParametreSystemeORM
+        param = self.db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == code).first()
+        return param.valeur if param else default
+
+    def _validate_date_reception(self, date_reception_str: Optional[str]) -> date:
+        """Validate date_reception per A1: >= today, <= today + max_future_days."""
+        today = date.today()
+        max_future_days = int(self._get_param("max_future_days", "30"))
+
+        if date_reception_str:
+            try:
+                parsed_date = date.fromisoformat(date_reception_str)
+            except ValueError:
+                raise BusinessRuleViolationException("Format date_reception invalide (attendu YYYY-MM-DD)")
+        else:
+            parsed_date = today
+
+        if parsed_date < today:
+            raise BusinessRuleViolationException("Date de réception ne peut pas être dans le passé")
+        if parsed_date > date(today.year, today.month, today.day) + __import__('datetime').timedelta(days=max_future_days):
+            raise BusinessRuleViolationException(f"Date de réception trop lointaine (max {max_future_days} jours dans le futur)")
+
+        return parsed_date
+
     @staticmethod
     def _extract_payment_reference(observation: Optional[str]) -> Optional[str]:
         if not observation:
@@ -64,6 +90,7 @@ class ParcelUseCases:
             id=p.id,
             tracking_number=p.tracking_number,
             reception_date=p.reception_date,
+            date_reception=p.date_reception.isoformat() if p.date_reception else p.reception_date,
             vendor_id=p.vendor_id,
             sender_type=p.sender_type.value if hasattr(p.sender_type, "value") else str(p.sender_type),
             sender_name=p.sender_name,
@@ -226,6 +253,7 @@ class ParcelUseCases:
         # 3. Next sequential BDR generation
         tracking_number = dto.tracking_number or self.repo.generate_next_bdr()
         reception_date = dto.reception_date or datetime.now().strftime("%Y-%m-%d")
+        date_reception = self._validate_date_reception(dto.date_reception)
 
         # 4. Sender validation
         sender_phone_vo = PhoneNumber(dto.sender_phone) if dto.sender_phone else None
@@ -271,6 +299,7 @@ class ParcelUseCases:
         parcel = Parcel(
             tracking_number=tracking_number,
             reception_date=reception_date,
+            date_reception=date_reception,
             vendor_id=effective_vendor_id,
             sender_type=sender_type_enum,
             sender_name=dto.sender_name,
@@ -915,4 +944,66 @@ class ParcelUseCases:
             "deleted_ids": deleted_ids,
             "errors": errors,
         }
+
+    def update_date_reception(
+        self,
+        parcel_id: int,
+        new_date_reception: str,
+        user_id: Optional[int] = None,
+        user_nom: Optional[str] = None,
+        user_role: Optional[str] = None,
+    ) -> ParcelResponseDTO:
+        """A1: Modifier date_reception post-création. RBAC: Superviseur / Super Admin seulement."""
+        if user_role not in ("SUPERVISEUR", "SUPER_ADMIN"):
+            raise BusinessRuleViolationException(
+                "Seul Superviseur ou Super Admin peut modifier la date de réception."
+            )
+
+        parcel = self.repo.get_by_id(parcel_id)
+        if not parcel:
+            raise BusinessRuleViolationException(f"Colis introuvable (ID: {parcel_id})")
+
+        new_date = self._validate_date_reception(new_date_reception)
+        old_date = parcel.date_reception.isoformat() if parcel.date_reception else parcel.reception_date
+
+        parcel.date_reception = new_date
+        saved = self.repo.save(parcel)
+
+        self.record_history(
+            colis_id=saved.id,
+            action="CORRECTION_DATE_RECEPTION",
+            user_id=user_id,
+            user_nom=user_nom,
+            user_role=user_role,
+            statut_precedent=saved.status.value,
+            statut_nouveau=saved.status.value,
+            motif="Correction date de réception",
+            details=f"Date de réception modifiée de {old_date} à {new_date.isoformat()} par {user_nom or user_role}",
+            parcel_domain=saved,
+        )
+
+        # Also write to audit_log
+        from backend.app.infrastructure.persistence.models import AuditLogORM
+        audit = AuditLogORM(
+            utilisateur_id=user_id,
+            action="EDIT_DATE_RECEPTION",
+            entite="COLIS",
+            entite_id=saved.id,
+            details=f"old={old_date}, new={new_date.isoformat()}",
+        )
+        self.db.add(audit)
+        self.db.commit()
+
+        return self._to_response_dto(saved, include_history=True)
+
+    def list_parcels_by_date_reception(self, date_reception: str) -> List[ParcelResponseDTO]:
+        """Filter parcels by business reception date (A1)."""
+        orms = (
+            self.db.query(ParcelORM)
+            .filter(ParcelORM.actif == 1, ParcelORM.date_reception == date_reception)
+            .order_by(ParcelORM.id.desc())
+            .all()
+        )
+        parcels = [self.repo._to_domain(o) for o in orms]
+        return [self._to_response_dto(p) for p in parcels]
 

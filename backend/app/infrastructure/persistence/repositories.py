@@ -1,6 +1,6 @@
 """SQLAlchemy 2.0 Repository implementations conforming to Domain interfaces."""
 
-from datetime import datetime
+from datetime import datetime, date
 from typing import List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -38,6 +38,7 @@ class PostgresParcelRepository(IParcelRepository):
             id=orm.id,
             tracking_number=orm.numero_bordereau,
             reception_date=orm.date_reception,
+            date_reception=orm.date_reception if isinstance(orm.date_reception, date) else date.fromisoformat(orm.date_reception) if orm.date_reception else date.today(),
             vendor_id=orm.vendeur_id,
             tour_id=orm.tournee_id,
             courier_id=orm.livreur_id,
@@ -82,6 +83,7 @@ class PostgresParcelRepository(IParcelRepository):
             active=bool(orm.actif),
             created_at=orm.created_at,
             updated_at=orm.updated_at,
+            frais_retour=Money(getattr(orm, "frais_retour", 0.0) or 0.0),
         )
 
     def _to_orm(self, domain: Parcel) -> ParcelORM:
@@ -108,6 +110,7 @@ class PostgresParcelRepository(IParcelRepository):
             montant_marchandise=float(domain.merchandise_amount.amount),
             frais_livraison=float(domain.delivery_fee.amount),
             frais_partenaire=float(domain.partner_fee.amount),
+            frais_retour=float(domain.frais_retour.amount),
             observation=domain.observation,
             statut=domain.status.value,
             date_report=domain.reschedule_date,
@@ -158,6 +161,8 @@ class PostgresParcelRepository(IParcelRepository):
                 orm.montant_marchandise = float(parcel.merchandise_amount.amount)
                 orm.frais_livraison = float(parcel.delivery_fee.amount)
                 orm.frais_partenaire = float(parcel.partner_fee.amount)
+                orm.frais_retour = float(parcel.frais_retour.amount)
+                orm.date_reception = parcel.date_reception.isoformat() if parcel.date_reception else parcel.reception_date
                 orm.observation = parcel.observation
                 orm.statut = parcel.status.value
                 orm.date_report = parcel.reschedule_date
@@ -250,13 +255,16 @@ class PostgresCourierRepository(ICourierRepository):
         self.session = session
 
     def _to_domain(self, orm: CourierORM) -> Courier:
+        # Clamp capacity to absolute maximum of 30 (CDC §9 anti-surcharge rule)
+        raw_capacity = orm.capacite_max_colis or 30
+        clamped_capacity = min(raw_capacity, 30)
         return Courier(
             id=orm.id,
             name=orm.nom,
             phone=PhoneNumber(orm.telephone),
             vehicle_type=orm.type_vehicule,
             security_deposit=Money(orm.caution_garantie),
-            max_parcels=orm.capacite_max_colis or 30,
+            max_parcels=clamped_capacity,
             assigned_axis=orm.assigned_axis,
             active=bool(orm.actif),
             created_at=orm.created_at,

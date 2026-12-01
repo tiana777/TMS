@@ -15,6 +15,7 @@ from backend.app.domain.state_machine.parcel_fsm import (
 from backend.app.domain.value_objects.axis import LogisticAxis
 from backend.app.domain.value_objects.money import Money
 from backend.app.domain.value_objects.phone_number import PhoneNumber
+from datetime import date
 
 
 class FluxType(str, Enum):
@@ -76,6 +77,10 @@ class Parcel:
     active: bool = True
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    # A1: Date de réception modifiable (distincte de created_at)
+    date_reception: Optional[date] = None
+    # A4: Frais de retour livreur
+    frais_retour: Money = field(default_factory=Money.zero)
 
     def __post_init__(self):
         # Validate business invariants
