@@ -47,8 +47,9 @@ import {
   updateCourierAxis,
   deleteParcel,
   bulkDeleteParcels,
+  fetchUsers,
 } from "@/lib/api";
-import { AxisInfo, Courier, LogisticAxis, Parcel, Tour } from "@/types";
+import { AxisInfo, Courier, LogisticAxis, Parcel, Tour, UserItem } from "@/types";
 import { getTodayDateString } from "@/lib/date";
 
 const AXIS_OPTIONS: { code: LogisticAxis | "ALL"; label: string; short: string }[] = [
@@ -71,15 +72,6 @@ const GARE_FILTERS = [
   { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (RN4 Nord/Ouest)" },
 ];
 
-const RECEPTIONIST_FILTERS = [
-  { id: "ALL", label: "Tous les Agents Référents (Vue Direction)", short: "Tous les Agents", icon: "👥" },
-  { id: "Aina Razafy", label: "Aina Razafy (Agent Quai REC-001)", short: "Aina Razafy", icon: "👤" },
-  { id: "Faly Rabe", label: "Faly Rabe (Agent Quai REC-002)", short: "Faly Rabe", icon: "👤" },
-  { id: "Hery Andrianina", label: "Hery Andrianina (Agent Quai REC-003)", short: "Hery Andrianina", icon: "👤" },
-  { id: "Voahirana Rasoanaivo", label: "Voahirana Rasoanaivo (Agent Quai REC-004)", short: "Voahirana Rasoanaivo", icon: "👤" },
-  { id: "Mamy Rakotomalala", label: "Mamy Rakotomalala (Agent Quai REC-005)", short: "Mamy Rakotomalala", icon: "👤" },
-];
-
 export default function DispatchPage() {
   const [activeTab, setActiveTab] = useState<"dispatch" | "roadmaps">("dispatch");
   const [roadmapStatusFilter, setRoadmapStatusFilter] = useState<"ALL" | "ACTIVE" | "ARCHIVED">("ALL");
@@ -88,6 +80,17 @@ export default function DispatchPage() {
   // Master data
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [axes, setAxes] = useState<AxisInfo[]>([]);
+  const [receptionists, setReceptionists] = useState<UserItem[]>([]);
+
+  const receptionistFilters = [
+    { id: "ALL", label: "Tous les Agents Référents (Vue Direction)", short: "Tous les Agents", icon: "👥" },
+    ...receptionists.map((u) => ({
+      id: u.nom_complet,
+      label: `${u.nom_complet} (${u.username})`,
+      short: u.nom_complet,
+      icon: "👤",
+    })),
+  ];
 
   // Dispatch state (Écran 03)
   const [stockParcels, setStockParcels] = useState<Parcel[]>([]);
@@ -331,9 +334,14 @@ export default function DispatchPage() {
 
   const loadMasterData = async () => {
     try {
-      const [cList, aList] = await Promise.all([fetchCouriers(), fetchAxes()]);
+      const [cList, aList, uList] = await Promise.all([
+        fetchCouriers(),
+        fetchAxes(),
+        fetchUsers("RECEPTIONNISTE", false),
+      ]);
       setCouriers(cList);
       setAxes(aList);
+      setReceptionists(uList);
     } catch (e) {
       console.error("Error loading master data", e);
     }
@@ -469,7 +477,7 @@ export default function DispatchPage() {
   };
 
   // Filtered parcels for Écran 03A: all parcels (urban & province gares) grouped by the 9 real axes
-  const sourceParcels = visibleStockParcels;
+  const sourceParcels = urbanStockParcels;
   const filteredParcels = sourceParcels.filter((p) => {
     if (selectedAxis !== "ALL" && p.axis !== selectedAxis) {
       return false;
@@ -903,7 +911,7 @@ export default function DispatchPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {RECEPTIONIST_FILTERS.map((f) => {
+                  {receptionistFilters.map((f) => {
                     const count =
                       f.id === "ALL"
                         ? sourceParcels.length
@@ -1991,6 +1999,9 @@ export default function DispatchPage() {
                   <option value="AXE_ITAOSY">🏢 Gare Andohatapenaka (Maki) ➔ Axe Itaosy (RN4 Ouest - Majunga)</option>
                   <option value="AXE_AMPITATAFIKA">🏢 Gare Anosizato ➔ Axe Ampitatafika (RN1)</option>
                   <option value="AXE_ALASORA">🏢 Gare Amoronakona ➔ Axe Alasora (By-pass / Est)</option>
+                </optgroup>
+                <optgroup label="🚚 Expéditions Province">
+                  <option value="AXE_PROVINCE">Axe Province / Gares routières</option>
                 </optgroup>
               </select>
             </div>

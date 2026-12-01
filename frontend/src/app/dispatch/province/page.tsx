@@ -44,8 +44,9 @@ import {
   updateCourierCapacity,
   fetchAxes,
   updateParcelContact,
+  fetchUsers,
 } from "@/lib/api";
-import { Courier, LogisticAxis, Parcel, Tour } from "@/types";
+import { Courier, LogisticAxis, Parcel, Tour, UserItem } from "@/types";
 import { getTodayDateString } from "@/lib/date";
 
 const GARE_FILTERS = [
@@ -58,21 +59,23 @@ const GARE_FILTERS = [
   { id: "Andranobevava", label: "Gare Andranobevava (AXE_SABOTSY_NAMEHANA)", short: "Andranobevava" },
 ];
 
-const RECEPTIONIST_FILTERS = [
-  { id: "ALL", label: "Tous les Agents Référents (Vue Direction)", short: "Tous les Agents", icon: "👥" },
-  { id: "Aina Razafy", label: "Aina Razafy (Agent Quai REC-001)", short: "Aina Razafy", icon: "👤" },
-  { id: "Faly Rabe", label: "Faly Rabe (Agent Quai REC-002)", short: "Faly Rabe", icon: "👤" },
-  { id: "Hery Andrianina", label: "Hery Andrianina (Agent Quai REC-003)", short: "Hery Andrianina", icon: "👤" },
-  { id: "Voahirana Rasoanaivo", label: "Voahirana Rasoanaivo (Agent Quai REC-004)", short: "Voahirana Rasoanaivo", icon: "👤" },
-  { id: "Mamy Rakotomalala", label: "Mamy Rakotomalala (Agent Quai REC-005)", short: "Mamy Rakotomalala", icon: "👤" },
-];
-
 export default function DispatchProvincePage() {
   const [activeTab, setActiveTab] = useState<"dispatch" | "roadmaps">("dispatch");
   const [selectedDate, setSelectedDate] = useState<string>(getTodayDateString);
 
   // Master data
   const [couriers, setCouriers] = useState<Courier[]>([]);
+  const [receptionists, setReceptionists] = useState<UserItem[]>([]);
+
+  const receptionistFilters = [
+    { id: "ALL", label: "Tous les Agents Référents (Vue Direction)", short: "Tous les Agents", icon: "👥" },
+    ...receptionists.map((u) => ({
+      id: u.nom_complet,
+      label: `${u.nom_complet} (${u.username})`,
+      short: u.nom_complet,
+      icon: "👤",
+    })),
+  ];
 
   // Dispatch state (Écran 03B Province)
   const [stockParcels, setStockParcels] = useState<Parcel[]>([]);
@@ -167,14 +170,16 @@ export default function DispatchProvincePage() {
 
   const loadData = async () => {
     try {
-      const [couriersList, pAxes] = await Promise.all([
+      const [couriersList, pAxes, uList] = await Promise.all([
         fetchCouriers(),
         fetchAxes("PROVINCE").catch(() => []),
+        fetchUsers("RECEPTIONNISTE", false),
       ]);
       setCouriers(couriersList);
       if (Array.isArray(pAxes)) {
         setProvinceAxes(pAxes);
       }
+      setReceptionists(uList);
     } catch (e) {
       console.error("Error loading data", e);
     }
@@ -691,7 +696,7 @@ export default function DispatchProvincePage() {
               </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  {RECEPTIONIST_FILTERS.map((f) => {
+                  {receptionistFilters.map((f) => {
                     const count =
                       f.id === "ALL"
                         ? provinceParcels.length
