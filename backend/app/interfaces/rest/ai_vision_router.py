@@ -35,8 +35,30 @@ class AIRecognitionResponse(BaseModel):
 
 class AIRecognitionRequest(BaseModel):
     image_base64: Optional[str] = None
+    images_base64: Optional[List[str]] = None
     custom_api_key: Optional[str] = None
     is_sample: Optional[bool] = False
+
+
+def decode_base64_image(b64_str: str) -> tuple[bytes, str]:
+    mime_type = "image/jpeg"
+    b64_clean = (b64_str or "").strip()
+    if "," in b64_clean:
+        header, encoded = b64_clean.split(",", 1)
+        match = re.search(r"data:([^;]+);base64", header)
+        if match:
+            mime_type = match.group(1)
+        raw_b64 = re.sub(r"\s+", "", encoded)
+    else:
+        raw_b64 = re.sub(r"\s+", "", b64_clean)
+
+    # Compléter le padding si nécessaire
+    missing_padding = len(raw_b64) % 4
+    if missing_padding:
+        raw_b64 += "=" * (4 - missing_padding)
+
+    image_bytes = base64.b64decode(raw_b64)
+    return image_bytes, mime_type
 
 
 SAMPLE_PARCELS: List[RecognizedParcelItem] = [
@@ -171,9 +193,10 @@ async def get_candidate_models(client: httpx.AsyncClient, active_key: str) -> Li
 
 
 async def process_manifest_recognition(
-    image_bytes: Optional[bytes],
-    mime_type: str,
-    custom_api_key: Optional[str],
+    image_bytes: Optional[bytes] = None,
+    mime_type: str = "image/jpeg",
+    image_items: Optional[List[tuple[bytes, str]]] = None,
+    custom_api_key: Optional[str] = None,
     is_sample: bool = False,
 ) -> AIRecognitionResponse:
     if is_sample:
@@ -208,10 +231,16 @@ async def process_manifest_recognition(
             ),
         )
 
-    if not image_bytes:
+    items_to_process: List[tuple[bytes, str]] = []
+    if image_items:
+        items_to_process.extend(image_items)
+    elif image_bytes:
+        items_to_process.append((image_bytes, mime_type))
+
+    if not items_to_process:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Veuillez fournir une image ou un scan numérisé.",
+            detail="Veuillez fournir au moins une image ou un scan numérisé.",
         )
 
     if not active_key:
@@ -225,12 +254,10 @@ async def process_manifest_recognition(
             has_api_key=False,
         )
 
-    # Préparation de l'image et du prompt d'extraction
-    b64_data = base64.b64encode(image_bytes).decode("utf-8")
-
+    # Préparation du prompt et des images d'extraction
     system_instruction = (
         "Tu es un assistant expert en logistique et reconnaissance optique pour TMS EXPRESS à Madagascar. "
-        "Analyse avec précision l'image fournie représentant une liste de colis, un bordereau d'expédition ou un manifeste. "
+        "Analyse avec précision la ou les photos/documents fournis représentant une liste de colis, des bordereaux d'expédition ou un manifeste. "
         "Extrais l'ensemble des colis détectés sous la forme d'un tableau JSON d'objets. "
         "Chaque objet doit comporter exactement ces clés :\n"
         "- tracking_number: (string ou null, ex: '1001', 'BDR-1002')\n"
@@ -243,18 +270,20 @@ async def process_manifest_recognition(
         "Réponds EXCLUSIVEMENT avec le tableau JSON valide, sans texte d'introduction ni explications."
     )
 
+    parts: List[dict] = [{"text": system_instruction}]
+    for img_bytes, m_type in items_to_process:
+        b64_data = base64.b64encode(img_bytes).decode("utf-8")
+        parts.append({
+            "inline_data": {
+                "mime_type": m_type,
+                "data": b64_data,
+            }
+        })
+
     payload = {
         "contents": [
             {
-                "parts": [
-                    {"text": system_instruction},
-                    {
-                        "inline_data": {
-                            "mime_type": mime_type,
-                            "data": b64_data,
-                        }
-                    },
-                ]
+                "parts": parts,
             }
         ],
         "generationConfig": {
@@ -381,28 +410,33 @@ async def process_manifest_recognition(
 @router.post("/recognize-ai", response_model=AIRecognitionResponse)
 async def recognize_manifest_form(
     file: Optional[UploadFile] = File(None),
+    files: Optional[List[UploadFile]] = File(None),
     image_base64: Optional[str] = Form(None),
+    images_base64: Optional[List[str]] = Form(None),
     custom_api_key: Optional[str] = Form(None),
 ):
-    image_bytes = None
-    mime_type = "image/jpeg"
+    image_items: List[tuple[bytes, str]] = []
 
-    if file:
-        image_bytes = await file.read()
-        mime_type = file.content_type or "image/jpeg"
+    if files:
+        for f in files:
+            b = await f.read()
+            m = f.content_type or "image/jpeg"
+            image_items.append((b, m))
+    elif file:
+        b = await file.read()
+        m = file.content_type or "image/jpeg"
+        image_items.append((b, m))
+    elif images_base64:
+        for b64 in images_base64:
+            if b64:
+                img_bytes, m_type = decode_base64_image(b64)
+                image_items.append((img_bytes, m_type))
     elif image_base64:
-        if "," in image_base64:
-            header, encoded = image_base64.split(",", 1)
-            image_bytes = base64.b64decode(encoded)
-            match = re.search(r"data:([^;]+);base64", header)
-            if match:
-                mime_type = match.group(1)
-        else:
-            image_bytes = base64.b64decode(image_base64)
+        img_bytes, m_type = decode_base64_image(image_base64)
+        image_items.append((img_bytes, m_type))
 
     return await process_manifest_recognition(
-        image_bytes=image_bytes,
-        mime_type=mime_type,
+        image_items=image_items,
         custom_api_key=custom_api_key,
     )
 
@@ -411,22 +445,26 @@ async def recognize_manifest_form(
 async def recognize_manifest_json(
     req: AIRecognitionRequest = Body(...),
 ):
-    image_bytes = None
-    mime_type = "image/jpeg"
+    image_items: List[tuple[bytes, str]] = []
 
-    if req.image_base64:
-        if "," in req.image_base64:
-            header, encoded = req.image_base64.split(",", 1)
-            image_bytes = base64.b64decode(encoded)
-            match = re.search(r"data:([^;]+);base64", header)
-            if match:
-                mime_type = match.group(1)
-        else:
-            image_bytes = base64.b64decode(req.image_base64)
+    if req.images_base64:
+        for b64 in req.images_base64:
+            if b64:
+                try:
+                    img_bytes, m_type = decode_base64_image(b64)
+                    image_items.append((img_bytes, m_type))
+                except Exception:
+                    pass
+
+    if not image_items and req.image_base64:
+        try:
+            img_bytes, m_type = decode_base64_image(req.image_base64)
+            image_items.append((img_bytes, m_type))
+        except Exception:
+            pass
 
     return await process_manifest_recognition(
-        image_bytes=image_bytes,
-        mime_type=mime_type,
+        image_items=image_items,
         custom_api_key=req.custom_api_key,
         is_sample=bool(req.is_sample),
     )

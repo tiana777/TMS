@@ -1262,14 +1262,20 @@ export interface AIRecognitionResult {
 
 export async function recognizeManifestAI(params: {
   imageBase64?: string;
+  imagesBase64?: string[];
   customApiKey?: string;
 }): Promise<AIRecognitionResult> {
   const headers = getAuthHeaders();
+  const primaryImage =
+    params.imageBase64 ||
+    (params.imagesBase64 && params.imagesBase64.length > 0 ? params.imagesBase64[0] : undefined);
+
   const res = await fetch(`${getApiBaseUrl()}/manifests/recognize-ai-json`, {
     method: "POST",
     headers,
     body: JSON.stringify({
-      image_base64: params.imageBase64,
+      image_base64: primaryImage,
+      images_base64: params.imagesBase64,
       custom_api_key: params.customApiKey,
     }),
   });

@@ -129,9 +129,13 @@ export default function ImportPage() {
     return true;
   };
 
-  // AI Vision states
-  const [aiImageBase64, setAiImageBase64] = useState<string | null>(null);
-  const [aiImagePreview, setAiImagePreview] = useState<string | null>(null);
+  // AI Vision states (support multi-photos)
+  interface AIImageItem {
+    id: string;
+    base64: string;
+    name: string;
+  }
+  const [aiImages, setAiImages] = useState<AIImageItem[]>([]);
   const [isAnalyzingAI, setIsAnalyzingAI] = useState(false);
   const [aiApiKey, setAiApiKey] = useState("");
   const [showApiKeyInput, setShowApiKeyInput] = useState(false);
@@ -355,20 +359,41 @@ export default function ImportPage() {
     setParsedRows(rows);
   };
 
-  // Traitement Image IA
+  // Traitement Multi-Images IA
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!isSenderSpecified) return;
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      setAiImageBase64(base64);
-      setAiImagePreview(base64);
-      setAiStatusMessage(null);
-    };
-    reader.readAsDataURL(file);
+    const filesArray = Array.from(files);
+    filesArray.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        if (base64) {
+          setAiImages((prev) => [
+            ...prev,
+            {
+              id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+              base64,
+              name: file.name,
+            },
+          ]);
+          setAiStatusMessage(null);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    // Réinitialiser le champ pour permettre de ré-uploader le même fichier si besoin
+    e.target.value = "";
+  };
+
+  const handleRemoveImage = (id: string) => {
+    setAiImages((prev) => prev.filter((img) => img.id !== id));
+  };
+
+  const handleClearAllImages = () => {
+    setAiImages([]);
   };
 
   // Nettoyage intelligent de la clé API saisie par l'utilisateur
@@ -381,8 +406,8 @@ export default function ImportPage() {
   };
 
   const handleRunAIRecognition = async () => {
-    if (!aiImageBase64) {
-      alert("Veuillez d'abord sélectionner une photo ou un scan de bordereau.");
+    if (aiImages.length === 0) {
+      alert("Veuillez d'abord sélectionner une ou plusieurs photos / scans de bordereau.");
       return;
     }
 
@@ -391,7 +416,7 @@ export default function ImportPage() {
     try {
       const sanitizedKey = cleanApiKey(aiApiKey);
       const res = await recognizeManifestAI({
-        imageBase64: aiImageBase64,
+        imagesBase64: aiImages.map((img) => img.base64),
         customApiKey: sanitizedKey || undefined,
       });
 
@@ -401,12 +426,12 @@ export default function ImportPage() {
           type: "success",
           engine: res.engine,
           model: res.model,
-          text: res.message || `${res.count} colis extraits avec succès !`,
+          text: res.message || `${res.count} colis extraits avec succès depuis ${aiImages.length} photo(s) !`,
         });
       } else {
         setAiStatusMessage({
           type: "info",
-          text: "Aucun colis n'a pu être extrait du document fourni.",
+          text: "Aucun colis n'a pu être extrait des documents fournis.",
         });
       }
     } catch (e: any) {
@@ -641,8 +666,7 @@ export default function ImportPage() {
     setParsedRows([]);
     setFileName(null);
     setImportSuccess(null);
-    setAiImageBase64(null);
-    setAiImagePreview(null);
+    setAiImages([]);
     setAiStatusMessage(null);
     setIsDragging(false);
   };
@@ -844,33 +868,65 @@ export default function ImportPage() {
               </p>
             </div>
 
-            {/* Preview image if uploaded */}
-            {aiImagePreview && (
-              <div className="max-w-sm mx-auto p-2 bg-white rounded-xl border border-slate-300 shadow-xs relative">
-                <img
-                  src={aiImagePreview}
-                  alt="Aperçu du bordereau scanné"
-                  className="w-full max-h-48 object-contain rounded-lg"
-                />
-                <button
-                  onClick={() => {
-                    setAiImageBase64(null);
-                    setAiImagePreview(null);
-                  }}
-                  className="absolute top-3 right-3 p-1 bg-black/60 hover:bg-black text-white rounded-full text-xs"
-                  title="Supprimer l'image"
-                >
-                  ✕
-                </button>
+            {/* Preview images gallery if uploaded */}
+            {aiImages.length > 0 && (
+              <div className="max-w-2xl mx-auto space-y-2">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold text-slate-700">
+                    📷 {aiImages.length} photo{aiImages.length > 1 ? "s" : ""} prête{aiImages.length > 1 ? "s" : ""} pour l'analyse
+                  </span>
+                  {aiImages.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleClearAllImages}
+                      className="text-[11px] text-rose-600 hover:text-rose-800 font-medium underline cursor-pointer"
+                    >
+                      Tout retirer
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 p-3 bg-white rounded-xl border border-slate-300 shadow-xs max-h-64 overflow-y-auto">
+                  {aiImages.map((img, idx) => (
+                    <div
+                      key={img.id}
+                      className="group relative rounded-lg border border-slate-200 overflow-hidden bg-slate-50 flex flex-col"
+                    >
+                      <div className="h-24 w-full bg-slate-100 flex items-center justify-center overflow-hidden">
+                        <img
+                          src={img.base64}
+                          alt={img.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      </div>
+                      <div className="p-1.5 bg-white border-t border-slate-100 flex items-center justify-between">
+                        <span
+                          className="text-[10px] text-slate-600 truncate max-w-[80px]"
+                          title={img.name}
+                        >
+                          #{idx + 1} {img.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(img.id)}
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded-full hover:bg-rose-50 transition-colors"
+                          title="Supprimer cette photo"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <label className="cursor-pointer px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2">
                 <ImageIcon className="w-4 h-4" />
-                Sélectionner une Photo / Scan
+                {aiImages.length > 0 ? "Ajouter d'autres Photos / Scans" : "Sélectionner une ou plusieurs Photos"}
                 <input
                   type="file"
+                  multiple
                   accept="image/*,application/pdf"
                   onChange={handleImageUpload}
                   className="hidden"
@@ -878,7 +934,7 @@ export default function ImportPage() {
                 />
               </label>
 
-              {aiImageBase64 && (
+              {aiImages.length > 0 && (
                 <button
                   type="button"
                   onClick={handleRunAIRecognition}
@@ -889,12 +945,12 @@ export default function ImportPage() {
                   {isAnalyzingAI ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
-                      Analyse IA en cours...
+                      Analyse de {aiImages.length} photo(s)...
                     </>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4 text-emerald-400" />
-                      Lancer l'Extraction IA
+                      Lancer l'Extraction IA ({aiImages.length} photo{aiImages.length > 1 ? "s" : ""})
                     </>
                   )}
                 </button>

@@ -1561,6 +1561,16 @@ class TestRESTandGraphQLAPI:
         assert data2["status"] == "SUCCESS"
         assert len(data2["parcels"]) > 0
 
+        # 3. Test multi-images payload
+        res3 = client.post(
+            "/api/v1/manifests/recognize-ai-json",
+            json={"images_base64": [fake_b64, fake_b64]},
+        )
+        assert res3.status_code == 200
+        data3 = res3.json()
+        assert data3["status"] == "SUCCESS"
+        assert len(data3["parcels"]) > 0
+
 
 
 

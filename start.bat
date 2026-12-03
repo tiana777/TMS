@@ -42,7 +42,7 @@ netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul 2>&1
 if not errorlevel 1 goto backend_deja_actif
 
 echo [1/3] Lancement du Backend FastAPI sur le port 8000...
-start "TMS EXPRESS - Backend" /D "%~dp0" cmd /k "title TMS EXPRESS - Backend && set PYTHONPATH=. && backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
+start "TMS EXPRESS - Backend" /D "%~dp0" cmd /k "title TMS EXPRESS - Backend && set PYTHONPATH=. && backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload"
 goto check_frontend
 
 :backend_deja_actif
