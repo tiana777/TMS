@@ -91,7 +91,7 @@ describe("Écran 04 : Gestion de la Flotte & Livreurs (CDC 11.5) - RBAC & Logiqu
     // Recherche et affichage de la fiche créée
     cy.get('[data-cy="search-courier-input"]').type(newCourierName);
     cy.contains(newCourierName).should("be.visible");
-    cy.contains("250 000 Ar").should("be.visible");
+    cy.contains(/250\s*000\s*Ar/).should("be.visible");
     cy.contains("22").should("be.visible");
 
     // Boutons de gouvernance Direction visibles (Édition Contrat, Bascule Statut)

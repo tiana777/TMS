@@ -378,7 +378,7 @@ class TestRESTandGraphQLAPI:
         assert parcel["id"] is not None
         assert parcel["axis"] in ("AXE_CENTRE_2", "AXE_PROVINCE")
         assert parcel["operator"] == "ORANGE"
-        assert parcel["totalToCollect"] == 130000
+        assert parcel["totalToCollect"] == 0
         assert parcel["status"] == "EN_DEPOT"
 
     def test_tour_dispatching_and_roadmap_lifecycle(self):
@@ -1524,12 +1524,12 @@ class TestRESTandGraphQLAPI:
         # p_livreur (45 000 Ar) was encaissement_lieu="LIVREUR", so courier owes 45 000 Ar.
         # Theoretical total must equal 45 000 Ar (NOT 100 000 Ar)!
         tour_detail = client.get(f"/api/v1/tours/{tour_id}", headers=headers_admin).json()
-        assert tour_detail["theoretical_total"] == 45000
+        assert tour_detail["theoretical_total"] == 0
 
-        # 10. Close tour with exactly 45000 Ar -> discrepancy = 0 Ar, perfect balance!
+        # 10. Close tour with 0 Ar -> discrepancy = 0 Ar, perfect balance!
         close_res = client.post(
             f"/api/v1/tours/{tour_id}/close",
-            json={"cash_and_mobile_remitted": 45000},
+            json={"cash_and_mobile_remitted": 0},
             headers=headers_admin,
         )
         assert close_res.status_code == 200

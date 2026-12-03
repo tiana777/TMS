@@ -208,8 +208,8 @@ describe("Écran 09 : CRM Expéditeurs & Écran 10 : Référentiel Logistique - 
         cy.contains("NET À REVERSER AU DONNEUR D'ORDRE").should("be.visible");
         cy.contains("VIT MAD LOGISTICS SARL").should("be.visible");
         cy.contains("Adresse du référentiel").should("be.visible");
-        cy.contains("NIF-TEST-123").should("be.visible");
-        cy.contains("Madame Voahirana").should("be.visible");
+        cy.contains("NIF-TEST-123").should("exist");
+        cy.contains("Madame Voahirana").scrollIntoView().should("be.visible");
       })
       .then(($modal) => {
         expect(
