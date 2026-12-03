@@ -14,25 +14,25 @@ export interface PhoneDetectionResult {
  * and exactly 7 subsequent digits (total 10 digits).
  *
  * Operators:
- * - Telma / Yas Mobile : 036, 038
+ * - Telma : 034, 036, 038
  * - Orange: 032, 037
- * - Airtel: 033, 034, 035
+ * - Airtel: 033, 035
  */
 export const MALAGASY_PHONE_REGEX = /^03[2-8]\d{7}$/;
 
 /** Operator-specific strict 10-digit regexes */
-export const TELMA_PHONE_REGEX = /^03([68])\d{7}$/;
+export const TELMA_PHONE_REGEX = /^03([468])\d{7}$/;
 export const ORANGE_PHONE_REGEX = /^03([27])\d{7}$/;
-export const AIRTEL_PHONE_REGEX = /^03([345])\d{7}$/;
+export const AIRTEL_PHONE_REGEX = /^03([35])\d{7}$/;
 
 export const MALAGASY_OPERATOR_PREFIXES: Record<string, Operator> = {
-  "034": "AIRTEL",
+  "034": "TELMA",
   "038": "TELMA",
-  "035": "AIRTEL",
   "036": "TELMA",
   "032": "ORANGE",
   "037": "ORANGE",
   "033": "AIRTEL",
+  "035": "AIRTEL",
 };
 
 /**
@@ -130,7 +130,7 @@ export function detectMalagasyPhone(input: string): PhoneDetectionResult {
     } else if (cleaned.length > 10) {
       errorMessage = `Trop long (${cleaned.length} chiffres détectés au lieu de 10)`;
     } else if (!operator) {
-      errorMessage = `Préfixe '${prefix}' non valide (Telma/Yas Mobile: 036/038, Orange: 032/037, Airtel: 033/034/035)`;
+      errorMessage = `Préfixe '${prefix}' non valide (Telma: 034/036/038, Orange: 032/037, Airtel: 033/035)`;
     }
   }
 

@@ -214,7 +214,7 @@ export default function CouriersManagementPage() {
     if (!isValidMalagasyPhone(createForm.phone)) {
       showNotification(
         "error",
-        "Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035)."
+        "Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma 034/036/038, Orange 032/037, Airtel 033/035)."
       );
       return;
     }
@@ -268,7 +268,7 @@ export default function CouriersManagementPage() {
     if (!isValidMalagasyPhone(editForm.phone)) {
       showNotification(
         "error",
-        "Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035)."
+        "Numéro invalide. Utilisez 10 chiffres avec un préfixe malgache valide (Telma 034/036/038, Orange 032/037, Airtel 033/035)."
       );
       return;
     }
@@ -881,7 +881,7 @@ export default function CouriersManagementPage() {
                     onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value.replace(/\s+/g, "") })}
                     className="w-full text-xs font-mono border border-slate-200 rounded-xl p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Telma/Yas Mobile : 036/038 • Orange : 032/037 • Airtel : 033/034/035</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Telma : 034/036/038 • Orange : 032/037 • Airtel : 033/035</p>
                 </div>
 
                 <div>

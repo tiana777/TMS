@@ -2593,10 +2593,10 @@ export default function TrackingPage() {
                     Attendu :{" "}
                     <strong>
                       {selectedPaymentMethod === "MVOLA"
-                        ? "Telma / Yas Mobile (036, 038)"
+                        ? "Telma (034, 036, 038)"
                         : selectedPaymentMethod === "ORANGE_MONEY"
                         ? "Orange (032, 037)"
-                        : "Airtel (033, 034, 035)"}
+                        : "Airtel (033, 035)"}
                     </strong>
                   </span>
                 </div>
@@ -3076,7 +3076,7 @@ export default function TrackingPage() {
                     Vérification Regex du Numéro Destinataire (CDC 7.1)
                   </span>
                   <span className="text-[10px] font-mono text-slate-500">
-                    Format: 10 chiffres (Telma/Yas Mobile 036/038, Orange 032/037, Airtel 033/034/035)
+                    Format: 10 chiffres (Telma 034/036/038, Orange 032/037, Airtel 033/035)
                   </span>
                 </div>
 

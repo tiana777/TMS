@@ -16,6 +16,10 @@ class TestPhoneNumber:
         assert p2.operator == Operator.TELMA
         assert p2.formatted == "038 99 887 76"
 
+        p3 = PhoneNumber("0341234567")
+        assert p3.operator == Operator.TELMA
+        assert p3.formatted == "034 12 345 67"
+
     def test_valid_orange_numbers(self):
         p1 = PhoneNumber("0321122334")
         assert p1.operator == Operator.ORANGE
@@ -32,21 +36,22 @@ class TestPhoneNumber:
 
         p35 = PhoneNumber("0351234567")
         assert p35.operator == Operator.AIRTEL
+        assert p35.formatted == "035 12 345 67"
 
-    def test_034_is_airtel(self):
+    def test_034_is_telma(self):
         p = PhoneNumber("0341234567")
-        assert p.operator == Operator.AIRTEL
+        assert p.operator == Operator.TELMA
         assert p.formatted == "034 12 345 67"
 
     def test_cleaning_spaces_dashes_dots(self):
         p = PhoneNumber("034-12.345 67")
         assert p.raw_digits == "0341234567"
-        assert p.operator == Operator.AIRTEL
+        assert p.operator == Operator.TELMA
 
     def test_international_formats(self):
         p1 = PhoneNumber("+261341234567")
         assert p1.raw_digits == "0341234567"
-        assert p1.operator == Operator.AIRTEL
+        assert p1.operator == Operator.TELMA
 
         p2 = PhoneNumber("00261321122334")
         assert p2.raw_digits == "0321122334"
@@ -56,7 +61,7 @@ class TestPhoneNumber:
 
         p4 = PhoneNumber("+261 034 12 345 67")
         assert p4.raw_digits == "0341234567"
-        assert p4.operator == Operator.AIRTEL
+        assert p4.operator == Operator.TELMA
 
         p5 = PhoneNumber("00261 038 99 887 76")
         assert p5.raw_digits == "0389988776"

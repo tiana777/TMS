@@ -21,7 +21,7 @@ class TestSenderCategoriesAndContacts:
             payment_terms="COMPTANT",
         )
         assert vendor.sender_type == SenderType.CYBERMARCHAND
-        assert vendor.phone.operator == Operator.AIRTEL
+        assert vendor.phone.operator == Operator.TELMA
         assert vendor.contact_person == "Rivo Rasoanaivo"
         assert vendor.address == "Box 12, Pavillon Analakely"
 
@@ -82,5 +82,5 @@ class TestSenderCategoriesAndContacts:
 
         assert parcel.sender_type == SenderType.ENTREPRISE
         assert parcel.sender_name == "BDO Audit Madagascar"
-        assert parcel.sender_phone.operator == Operator.AIRTEL
+        assert parcel.sender_phone.operator == Operator.TELMA
         assert parcel.total_to_collect.amount == 6000
