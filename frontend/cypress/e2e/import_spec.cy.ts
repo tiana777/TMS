@@ -46,18 +46,65 @@ describe("Import CSV/Excel - Colonnes COD, Fee et Axe éditables (Priorité 10)"
       cy.get('input[type="number"]').eq(1).should("have.value", "4500");
 
       // Modifier cod et fee manuellement
-      cy.get('input[type="number"]').eq(0).clear().type("25000");
-      cy.get('input[type="number"]').eq(1).clear().type("5000");
-      cy.contains(/30\s*000\s*Ar/).should("exist");
+      cy.get('input[type="number"]').eq(0).type("{selectall}25000");
+      cy.get('input[type="number"]').eq(1).type("{selectall}5000");
+      cy.get("td").last().should(($el) => {
+        const text = $el.text().replace(/\s+/g, " ").trim();
+        expect(text).to.contain("30 000 Ar");
+      });
     });
 
     // Valider l'importation et vérifier le payload envoyé
     cy.contains("button", "Valider l'Importation").click();
     cy.wait("@batchImport").its("request.body").should((body) => {
-      expect(body).to.have.length(1);
-      expect(body[0].axis).to.eq("AXE_NORD");
-      expect(body[0].merchandise_amount).to.eq(25000);
-      expect(body[0].delivery_fee).to.eq(5000);
+      const parcels = Array.isArray(body) ? body : body.parcels;
+      expect(parcels).to.have.length(1);
+      expect(parcels[0].axis).to.eq("AXE_NORD");
+      expect(parcels[0].merchandise_amount).to.eq(25000);
+      expect(parcels[0].delivery_fee).to.eq(5000);
     });
+
+    // Vérifier que la page d'import est vidée et n'affiche que le message réussi
+    cy.get('[data-testid="import-success-alert"]').should("be.visible");
+    cy.contains("Importation réussie").should("be.visible");
+    cy.contains("BDR-001").should("be.visible");
+    cy.contains("Prévisualisation des Données Ingestées").should("not.exist");
+
+    // Bouton nouvelle importation réinitialise la page
+    cy.get('[data-testid="new-import-btn"]').click();
+    cy.get('[data-testid="import-success-alert"]').should("not.exist");
+    cy.contains("Importation & Reconnaissance de Colis").should("be.visible");
+  });
+
+  it("affiche uniquement le message d'échec si la validation de colis échoue", () => {
+    cy.intercept("POST", "**/parcels/batch", {
+      statusCode: 500,
+      body: { detail: "Erreur serveur lors de la validation du lot" },
+    }).as("batchImportError");
+
+    const csvContent = "nom,telephone,adresse,cod,fee\nJean Rakoto,0341234567,Analakely,10000,3000\n";
+
+    cy.get('input[type="file"]').selectFile(
+      {
+        contents: Cypress.Buffer.from(csvContent, "utf-8"),
+        fileName: "test_error_import.csv",
+        mimeType: "text/csv",
+      },
+      { force: true }
+    );
+
+    cy.contains("button", "Valider l'Importation").click();
+    cy.wait("@batchImportError");
+
+    // Vérifier que la page est vidée et n'affiche que le message d'échec
+    cy.get('[data-testid="import-error-alert"]').should("be.visible");
+    cy.contains("Échec de l'importation").should("be.visible");
+    cy.contains("Erreur serveur lors de la validation du lot").should("be.visible");
+    cy.contains("Prévisualisation des Données Ingestées").should("not.exist");
+
+    // Réessayer réinitialise la page
+    cy.get('[data-testid="retry-import-btn"]').click();
+    cy.get('[data-testid="import-error-alert"]').should("not.exist");
+    cy.contains("Importation & Reconnaissance de Colis").should("be.visible");
   });
 });

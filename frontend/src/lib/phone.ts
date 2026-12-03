@@ -59,6 +59,8 @@ export function cleanMalagasyPhone(input: string): string {
     cleaned = "0" + cleaned.slice(4);
   } else if (cleaned.startsWith("261") && cleaned.length === 12) {
     cleaned = "0" + cleaned.slice(3);
+  } else if (/^3[2-8]\d{7}$/.test(cleaned)) {
+    cleaned = "0" + cleaned;
   }
 
   return cleaned;

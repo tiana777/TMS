@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import * as XLSX from "xlsx";
 import {
   UploadCloud,
@@ -30,6 +31,8 @@ import {
   createParcelBatch,
   recognizeManifestAI,
   AIRecognizedParcel,
+  fetchAIConfig,
+  saveAIConfig,
 } from "../../lib/api";
 import { OperatorBadge } from "../../components/OperatorBadge";
 import { AxisBadge } from "../../components/AxisBadge";
@@ -67,6 +70,9 @@ export default function ImportPage() {
   const [parsedRows, setParsedRows] = useState<ParsedParcelRow[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState<any[] | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const aiFileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const isSenderSpecified = customSenderName.trim().length > 0;
@@ -138,12 +144,19 @@ export default function ImportPage() {
   const [aiImages, setAiImages] = useState<AIImageItem[]>([]);
   const [isAnalyzingAI, setIsAnalyzingAI] = useState(false);
   const [aiApiKey, setAiApiKey] = useState("");
+  const [hasSavedDbKey, setHasSavedDbKey] = useState(false);
+  const [isSavingKey, setIsSavingKey] = useState(false);
+  const [keySaveFeedback, setKeySaveFeedback] = useState<string | null>(null);
   const [showApiKeyInput, setShowApiKeyInput] = useState(false);
   const [aiStatusMessage, setAiStatusMessage] = useState<{
     type: "success" | "error" | "info";
     engine?: string;
     model?: string;
     text: string;
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+    estimated_cost_usd?: number;
   } | null>(null);
 
   useEffect(() => {
@@ -161,6 +174,14 @@ export default function ImportPage() {
         ));
       }
     });
+    fetchAIConfig().then((cfg) => {
+      if (cfg && cfg.has_saved_key) {
+        setHasSavedDbKey(true);
+        if (cfg.api_key) {
+          setAiApiKey(cfg.api_key);
+        }
+      }
+    }).catch(() => {});
   }, []);
 
   const getAxisTarif = (axisCode: string): number => {
@@ -405,6 +426,26 @@ export default function ImportPage() {
     return key.replace(/^["'`]|["'`]$/g, "").trim();
   };
 
+  const handleSaveKeyToDatabase = async () => {
+    const sanitizedKey = cleanApiKey(aiApiKey);
+    if (!sanitizedKey) {
+      alert("Veuillez saisir une clé API Gemini valide avant d'enregistrer.");
+      return;
+    }
+    setIsSavingKey(true);
+    setKeySaveFeedback(null);
+    try {
+      await saveAIConfig(sanitizedKey);
+      setHasSavedDbKey(true);
+      setKeySaveFeedback("✓ Clé API mémorisée en base avec succès !");
+      setTimeout(() => setKeySaveFeedback(null), 4000);
+    } catch (e: any) {
+      setKeySaveFeedback(e.message || "Erreur lors de l'enregistrement de la clé");
+    } finally {
+      setIsSavingKey(false);
+    }
+  };
+
   const handleRunAIRecognition = async () => {
     if (aiImages.length === 0) {
       alert("Veuillez d'abord sélectionner une ou plusieurs photos / scans de bordereau.");
@@ -413,12 +454,19 @@ export default function ImportPage() {
 
     setIsAnalyzingAI(true);
     setAiStatusMessage(null);
+    setImportSuccess(null);
+    setImportError(null);
     try {
       const sanitizedKey = cleanApiKey(aiApiKey);
       const res = await recognizeManifestAI({
         imagesBase64: aiImages.map((img) => img.base64),
         customApiKey: sanitizedKey || undefined,
+        saveApiKey: Boolean(sanitizedKey),
       });
+
+      if (sanitizedKey) {
+        setHasSavedDbKey(true);
+      }
 
       if (res.parcels && res.parcels.length > 0) {
         processExtractedItems(res.parcels);
@@ -427,6 +475,10 @@ export default function ImportPage() {
           engine: res.engine,
           model: res.model,
           text: res.message || `${res.count} colis extraits avec succès depuis ${aiImages.length} photo(s) !`,
+          prompt_tokens: res.prompt_tokens,
+          completion_tokens: res.completion_tokens,
+          total_tokens: res.total_tokens,
+          estimated_cost_usd: res.estimated_cost_usd,
         });
       } else {
         setAiStatusMessage({
@@ -548,6 +600,7 @@ export default function ImportPage() {
     }
     setFileName(file.name);
     setImportSuccess(null);
+    setImportError(null);
 
     const reader = new FileReader();
     reader.onload = (event) => {
@@ -662,13 +715,38 @@ export default function ImportPage() {
   const validRows = parsedRows.filter((r) => !r.hasErrors);
   const errorRows = parsedRows.filter((r) => r.hasErrors);
 
+  const handleResetImport = () => {
+    setImportSuccess(null);
+    setImportError(null);
+    setParsedRows([]);
+    setFileName(null);
+    setAiImages([]);
+    setAiStatusMessage(null);
+    setCustomSenderName("");
+    setSelectedVendorId(0);
+    setIsDragging(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    if (aiFileInputRef.current) {
+      aiFileInputRef.current.value = "";
+    }
+  };
+
   const handleCancelImport = () => {
     setParsedRows([]);
     setFileName(null);
     setImportSuccess(null);
+    setImportError(null);
     setAiImages([]);
     setAiStatusMessage(null);
     setIsDragging(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    if (aiFileInputRef.current) {
+      aiFileInputRef.current.value = "";
+    }
   };
 
   const handleConfirmImport = async () => {
@@ -679,6 +757,7 @@ export default function ImportPage() {
     if (!canProceed) return;
 
     setIsImporting(true);
+    setImportError(null);
     try {
       const activeVendor = vendors.find((v) => v.id === selectedVendorId);
       const senderName =
@@ -702,8 +781,40 @@ export default function ImportPage() {
 
       const results = await createParcelBatch(payload);
       setImportSuccess(results);
+      setImportError(null);
+
+      // Vider complètement la page d'import :
+      setParsedRows([]);
+      setFileName(null);
+      setAiImages([]);
+      setAiStatusMessage(null);
+      setCustomSenderName("");
+      setSelectedVendorId(0);
+      setIsDragging(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      if (aiFileInputRef.current) {
+        aiFileInputRef.current.value = "";
+      }
     } catch (e: any) {
-      alert(`Erreur d'import : ${e.message}`);
+      setImportError(e.message || "Erreur lors de l'enregistrement des colis.");
+      setImportSuccess(null);
+
+      // Vider la page d'import en cas d'échec :
+      setParsedRows([]);
+      setFileName(null);
+      setAiImages([]);
+      setAiStatusMessage(null);
+      setCustomSenderName("");
+      setSelectedVendorId(0);
+      setIsDragging(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      if (aiFileInputRef.current) {
+        aiFileInputRef.current.value = "";
+      }
     } finally {
       setIsImporting(false);
     }
@@ -711,7 +822,98 @@ export default function ImportPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
-      {/* Header */}
+      {importSuccess ? (
+        <div
+          data-testid="import-success-alert"
+          className="bg-white p-8 sm:p-10 rounded-2xl border-2 border-emerald-500 shadow-xl space-y-6 text-center max-w-2xl mx-auto my-8"
+        >
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-xs">
+            <CheckCircle className="w-10 h-10" />
+          </div>
+
+          <div className="space-y-2">
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 inline-block">
+              Statut : EN_DEPOT
+            </span>
+            <h2 className="text-2xl font-black text-slate-900">
+              Importation réussie : {importSuccess.length} colis créé{importSuccess.length > 1 ? "s" : ""} avec succès !
+            </h2>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              Tous les colis ont été intégrés en base au statut <strong className="text-slate-800">EN_DEPOT</strong> avec leurs numéros de BDR séquentiels.
+            </p>
+          </div>
+
+          {importSuccess.length > 0 && (
+            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-left space-y-2">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                Bordereaux générés ({importSuccess.length}) :
+              </span>
+              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                {importSuccess.map((p, idx) => (
+                  <span
+                    key={p.id || idx}
+                    className="px-2.5 py-1 bg-white border border-slate-300 rounded-lg font-mono text-xs font-bold text-slate-800 shadow-2xs"
+                  >
+                    {p.tracking_number || `Colis #${p.id || idx + 1}`}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleResetImport}
+              data-testid="new-import-btn"
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-sm rounded-xl shadow-md transition-all cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" /> Nouvelle importation
+            </button>
+            <Link
+              href="/dispatch"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm rounded-xl border border-slate-300 transition-all"
+            >
+              Aller au Dispatching →
+            </Link>
+          </div>
+        </div>
+      ) : importError ? (
+        <div
+          data-testid="import-error-alert"
+          className="bg-white p-8 sm:p-10 rounded-2xl border-2 border-rose-500 shadow-xl space-y-6 text-center max-w-2xl mx-auto my-8"
+        >
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center shadow-xs">
+            <AlertCircle className="w-10 h-10" />
+          </div>
+
+          <div className="space-y-2">
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300 inline-block">
+              Erreur d&apos;importation
+            </span>
+            <h2 className="text-2xl font-black text-slate-900">
+              Échec de l&apos;importation
+            </h2>
+            <div className="p-4 bg-rose-50 rounded-xl border border-rose-200 text-rose-800 text-xs font-semibold text-left max-w-md mx-auto">
+              <p className="font-bold mb-1">Détail de l&apos;erreur :</p>
+              <p>{importError}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={handleResetImport}
+              data-testid="retry-import-btn"
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-sm rounded-xl shadow-md transition-all cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" /> Réessayer / Nouvelle importation
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
         <div>
           <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">
@@ -831,6 +1033,7 @@ export default function ImportPage() {
               <FileSpreadsheet className="w-4 h-4" />
               Parcourir un Fichier Excel / CSV
               <input
+                ref={fileInputRef}
                 type="file"
                 data-testid="file-upload-input"
                 accept=".xlsx,.xls,.csv,.txt,.tsv"
@@ -925,6 +1128,7 @@ export default function ImportPage() {
                 <ImageIcon className="w-4 h-4" />
                 {aiImages.length > 0 ? "Ajouter d'autres Photos / Scans" : "Sélectionner une ou plusieurs Photos"}
                 <input
+                  ref={aiFileInputRef}
                   type="file"
                   multiple
                   accept="image/*,application/pdf"
@@ -962,35 +1166,69 @@ export default function ImportPage() {
               <button
                 type="button"
                 onClick={() => setShowApiKeyInput(!showApiKeyInput)}
-                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Key className="w-3 h-3 text-emerald-600" />
-                {showApiKeyInput ? "Masquer la configuration de clé API" : "Configurer une clé API Gemini (Optionnel)"}
+                {showApiKeyInput
+                  ? "Masquer la configuration de clé API"
+                  : hasSavedDbKey
+                  ? "Clé Gemini configurée en base (cliquer pour modifier)"
+                  : "Configurer une clé API Gemini (Optionnel)"}
+                {hasSavedDbKey && (
+                  <span className="px-1.5 py-0.2 text-[9px] font-bold bg-emerald-100 text-emerald-800 rounded border border-emerald-300">
+                    Active en base
+                  </span>
+                )}
               </button>
               {showApiKeyInput && (
-                <div className="max-w-lg mx-auto mt-2 p-3.5 bg-white border border-slate-200 rounded-xl shadow-xs text-left">
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Clé API Google Gemini (Vision Multimodale)
-                  </label>
+                <div className="max-w-lg mx-auto mt-2 p-3.5 bg-white border border-slate-200 rounded-xl shadow-xs text-left space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold text-slate-700">
+                      Clé API Google Gemini (Vision Multimodale)
+                    </label>
+                    {hasSavedDbKey ? (
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                        ✓ Mémorisée en base
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                        Non mémorisée
+                      </span>
+                    )}
+                  </div>
                   <div className="flex gap-2">
                     <input
-                      type="text"
+                      type="password"
                       placeholder="AIzaSy... (laisser vide pour la clé serveur .env)"
                       value={aiApiKey}
                       onChange={(e) => setAiApiKey(cleanApiKey(e.target.value))}
                       className="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
+                    <button
+                      type="button"
+                      onClick={handleSaveKeyToDatabase}
+                      disabled={isSavingKey || !aiApiKey.trim()}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0"
+                      title="Enregistrer définitivement dans la base de données"
+                    >
+                      {isSavingKey ? "Sauvegarde..." : "💾 Mémoriser en base"}
+                    </button>
                     {aiApiKey && (
                       <button
                         type="button"
                         onClick={() => setAiApiKey("")}
                         className="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-300 cursor-pointer"
-                        title="Effacer la clé"
+                        title="Effacer le champ"
                       >
-                        Effacer
+                        ✕
                       </button>
                     )}
                   </div>
+                  {keySaveFeedback && (
+                    <p className={`text-[11px] font-bold ${keySaveFeedback.startsWith("✓") ? "text-emerald-600" : "text-rose-600"}`}>
+                      {keySaveFeedback}
+                    </p>
+                  )}
                   {aiApiKey && aiApiKey.startsWith("sk-") ? (
                     <div className="text-[11px] text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200 mt-2 space-y-1">
                       <p className="font-bold flex items-center gap-1">
@@ -1046,6 +1284,32 @@ export default function ImportPage() {
                     </p>
                   )}
                 </div>
+
+                {/* Tokens & Coût consommé en USD */}
+                {aiStatusMessage.type === "success" &&
+                  aiStatusMessage.total_tokens !== undefined &&
+                  aiStatusMessage.total_tokens > 0 && (
+                    <div className="mt-2.5 p-2.5 bg-slate-900 text-white rounded-xl text-xs flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          ⚡ Tokens consommés
+                        </span>
+                        <span className="font-mono font-bold text-white text-sm">
+                          {aiStatusMessage.total_tokens.toLocaleString()}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          (Prompt : {aiStatusMessage.prompt_tokens?.toLocaleString() || 0} • Sortie :{" "}
+                          {aiStatusMessage.completion_tokens?.toLocaleString() || 0})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-slate-400">Coût estimé :</span>
+                        <span className="font-mono font-bold text-emerald-400 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+                          ${aiStatusMessage.estimated_cost_usd?.toFixed(5) || "0.00000"} USD
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                 {/* Si l'erreur est liée à la clé API Gemini, afficher une aide guidée immédiate */}
                 {aiStatusMessage.type === "error" &&
@@ -1253,19 +1517,7 @@ export default function ImportPage() {
         </div>
       )}
 
-      {/* Success Notification */}
-      {importSuccess && (
-        <div data-testid="import-success-alert" className="p-6 bg-emerald-50 border-2 border-emerald-500 rounded-2xl shadow-lg space-y-2">
-          <div className="flex items-center gap-3">
-            <CheckCircle className="w-6 h-6 text-emerald-600" />
-            <h3 className="font-bold text-emerald-900 text-lg">
-              Importation réussie : {importSuccess.length} colis créés avec succès !
-            </h3>
-          </div>
-          <p className="text-xs text-emerald-800">
-            Tous les colis ont été intégrés en base au statut <strong className="text-amber-800">EN_DEPOT</strong> avec leurs numéros de BDR séquentiels.
-          </p>
-        </div>
+        </>
       )}
 
       {isCreateSenderModalOpen && (

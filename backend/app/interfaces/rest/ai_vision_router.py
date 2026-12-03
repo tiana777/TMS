@@ -6,9 +6,12 @@ import os
 import re
 from typing import List, Optional
 import httpx
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status, Body
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status, Body, Depends
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 from backend.app.core.config import settings
+from backend.app.infrastructure.database.connection import get_db
+from backend.app.infrastructure.persistence.models import ParametreSystemeORM
 
 router = APIRouter(prefix="/manifests", tags=["AI Vision & OCR"])
 
@@ -31,13 +34,84 @@ class AIRecognitionResponse(BaseModel):
     count: int
     message: str
     has_api_key: bool
+    prompt_tokens: Optional[int] = 0
+    completion_tokens: Optional[int] = 0
+    total_tokens: Optional[int] = 0
+    estimated_cost_usd: Optional[float] = 0.0
 
 
 class AIRecognitionRequest(BaseModel):
     image_base64: Optional[str] = None
     images_base64: Optional[List[str]] = None
     custom_api_key: Optional[str] = None
+    save_api_key: Optional[bool] = False
     is_sample: Optional[bool] = False
+
+
+class AIConfigResponse(BaseModel):
+    has_saved_key: bool
+    masked_key: str
+    api_key: str
+
+
+class SaveAIConfigRequest(BaseModel):
+    api_key: str
+
+
+def get_persisted_gemini_key(db: Session) -> str:
+    try:
+        param = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == "GEMINI_API_KEY").first()
+        if param and param.valeur and param.valeur.strip():
+            return param.valeur.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def set_persisted_gemini_key(db: Session, key: str) -> None:
+    cleaned = (key or "").strip()
+    param = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == "GEMINI_API_KEY").first()
+    if not param:
+        param = ParametreSystemeORM(
+            code="GEMINI_API_KEY",
+            valeur=cleaned,
+            description="Clé d'API Google Gemini Vision persistée pour l'import de bordereaux",
+        )
+        db.add(param)
+    else:
+        param.valeur = cleaned
+    db.commit()
+
+
+@router.get("/ai-config", response_model=AIConfigResponse)
+def get_ai_config(db: Session = Depends(get_db)):
+    """Récupère l'état de la clé API Gemini persistée en base."""
+    persisted = get_persisted_gemini_key(db)
+    env_key = os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "") or ""
+    active = persisted or env_key.strip()
+    masked = ""
+    if active:
+        masked = active[:6] + "..." + active[-4:] if len(active) > 10 else "***"
+    return AIConfigResponse(
+        has_saved_key=bool(active),
+        masked_key=masked,
+        api_key=persisted or active,
+    )
+
+
+@router.post("/ai-config")
+def save_ai_config(req: SaveAIConfigRequest, db: Session = Depends(get_db)):
+    """Enregistre de façon persistante la clé API Google Gemini dans la table des paramètres système."""
+    cleaned = (req.api_key or "").strip()
+    if "GEMINI_API_KEY=" in cleaned:
+        cleaned = cleaned.split("GEMINI_API_KEY=")[-1].strip()
+    cleaned = cleaned.strip('"\'`')
+    set_persisted_gemini_key(db, cleaned)
+    return {
+        "status": "SUCCESS",
+        "message": "Clé API Gemini enregistrée avec succès en base de données.",
+        "has_saved_key": bool(cleaned),
+    }
 
 
 def decode_base64_image(b64_str: str) -> tuple[bytes, str]:
@@ -208,6 +282,10 @@ async def process_manifest_recognition(
             count=len(SAMPLE_PARCELS),
             message="Données d'exemple chargées avec succès.",
             has_api_key=False,
+            prompt_tokens=450,
+            completion_tokens=180,
+            total_tokens=630,
+            estimated_cost_usd=0.000117,
         )
 
     raw_key = custom_api_key or os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "")
@@ -244,14 +322,14 @@ async def process_manifest_recognition(
         )
 
     if not active_key:
-        return AIRecognitionResponse(
-            status="SUCCESS",
-            engine="FALLBACK_DEMO",
-            model="fallback-offline",
-            parcels=SAMPLE_PARCELS,
-            count=len(SAMPLE_PARCELS),
-            message="Aucune clé Gemini fournie : analyse de démonstration effectuée.",
-            has_api_key=False,
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Aucune clé API Google Gemini n'a été configurée. "
+                "Pour garantir l'intégrité de vos données en production et éviter toute injection de données fictives, "
+                "aucune fausse donnée de démonstration n'est générée. "
+                "Veuillez renseigner et enregistrer votre clé Google AI Studio (commençant par 'AIzaSy') dans les paramètres."
+            ),
         )
 
     # Préparation du prompt et des images d'extraction
@@ -385,6 +463,16 @@ async def process_manifest_recognition(
                     )
                 )
 
+            usage = data.get("usageMetadata", {})
+            prompt_tokens = int(usage.get("promptTokenCount") or 0)
+            completion_tokens = int(usage.get("candidatesTokenCount") or 0)
+            total_tokens = int(usage.get("totalTokenCount") or (prompt_tokens + completion_tokens))
+
+            # Calcul du coût estimé en USD :
+            # Google Gemini 1.5/2.0 Flash : $0.10 / million prompt tokens, $0.40 / million completion tokens
+            cost_usd = (prompt_tokens * 0.00000010) + (completion_tokens * 0.00000040)
+            estimated_cost_usd = round(cost_usd, 6)
+
             return AIRecognitionResponse(
                 status="SUCCESS",
                 engine="GEMINI_VISION",
@@ -393,6 +481,10 @@ async def process_manifest_recognition(
                 count=len(parcels),
                 message=f"{len(parcels)} colis extraits avec succès par Gemini Vision ({used_model_info}).",
                 has_api_key=True,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                total_tokens=total_tokens,
+                estimated_cost_usd=estimated_cost_usd,
             )
 
     except json.JSONDecodeError as jde:
@@ -414,6 +506,7 @@ async def recognize_manifest_form(
     image_base64: Optional[str] = Form(None),
     images_base64: Optional[List[str]] = Form(None),
     custom_api_key: Optional[str] = Form(None),
+    db: Session = Depends(get_db),
 ):
     image_items: List[tuple[bytes, str]] = []
 
@@ -435,15 +528,18 @@ async def recognize_manifest_form(
         img_bytes, m_type = decode_base64_image(image_base64)
         image_items.append((img_bytes, m_type))
 
+    active_key = (custom_api_key or "").strip() or get_persisted_gemini_key(db)
+
     return await process_manifest_recognition(
         image_items=image_items,
-        custom_api_key=custom_api_key,
+        custom_api_key=active_key,
     )
 
 
 @router.post("/recognize-ai-json", response_model=AIRecognitionResponse)
 async def recognize_manifest_json(
     req: AIRecognitionRequest = Body(...),
+    db: Session = Depends(get_db),
 ):
     image_items: List[tuple[bytes, str]] = []
 
@@ -463,8 +559,16 @@ async def recognize_manifest_json(
         except Exception:
             pass
 
+    # Résolution de la clé API active et persistance si demandée
+    active_key = (req.custom_api_key or "").strip()
+    if active_key:
+        if req.save_api_key:
+            set_persisted_gemini_key(db, active_key)
+    else:
+        active_key = get_persisted_gemini_key(db)
+
     return await process_manifest_recognition(
         image_items=image_items,
-        custom_api_key=req.custom_api_key,
+        custom_api_key=active_key,
         is_sample=bool(req.is_sample),
     )

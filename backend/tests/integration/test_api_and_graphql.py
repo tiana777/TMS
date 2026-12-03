@@ -1537,7 +1537,7 @@ class TestRESTandGraphQLAPI:
         assert close_res.json()["status"] == "CLOTURE"
 
     def test_ai_vision_manifest_recognition_sample_and_json(self):
-        # 1. Test sample request via JSON
+        # 1. Test sample request via JSON (metrics included)
         res = client.post(
             "/api/v1/manifests/recognize-ai-json",
             json={"is_sample": True},
@@ -1549,27 +1549,30 @@ class TestRESTandGraphQLAPI:
         assert len(data["parcels"]) == 5
         assert data["parcels"][0]["tracking_number"] == "BDR-9021"
         assert data["parcels"][0]["recipient_phone"] == "034 12 345 67"
+        assert data["total_tokens"] > 0
+        assert data["estimated_cost_usd"] > 0
 
-        # 2. Test fallback when image provided without API key
+        # 2. Test rejection when image provided without API key (no fake production data)
         fake_b64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
         res2 = client.post(
             "/api/v1/manifests/recognize-ai-json",
             json={"image_base64": fake_b64},
         )
-        assert res2.status_code == 200
-        data2 = res2.json()
-        assert data2["status"] == "SUCCESS"
-        assert len(data2["parcels"]) > 0
+        assert res2.status_code == 400
+        assert "Aucune clé API" in res2.json()["detail"]
 
-        # 3. Test multi-images payload
-        res3 = client.post(
-            "/api/v1/manifests/recognize-ai-json",
-            json={"images_base64": [fake_b64, fake_b64]},
+        # 3. Test saving and retrieving AI API key in system parameters table
+        save_cfg = client.post(
+            "/api/v1/manifests/ai-config",
+            json={"api_key": "AIzaSyTestMockPersistedKey999"},
         )
-        assert res3.status_code == 200
-        data3 = res3.json()
-        assert data3["status"] == "SUCCESS"
-        assert len(data3["parcels"]) > 0
+        assert save_cfg.status_code == 200
+        assert save_cfg.json()["has_saved_key"] is True
+
+        get_cfg = client.get("/api/v1/manifests/ai-config")
+        assert get_cfg.status_code == 200
+        assert get_cfg.json()["has_saved_key"] is True
+        assert "AIzaSy" in get_cfg.json()["api_key"]
 
 
 

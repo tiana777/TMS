@@ -1258,12 +1258,50 @@ export interface AIRecognitionResult {
   count: number;
   message: string;
   has_api_key: boolean;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  estimated_cost_usd?: number;
+}
+
+export async function fetchAIConfig(): Promise<{
+  has_saved_key: boolean;
+  masked_key: string;
+  api_key: string;
+}> {
+  const headers = getAuthHeaders();
+  const res = await fetch(`${getApiBaseUrl()}/manifests/ai-config`, {
+    headers,
+  });
+  if (!res.ok) {
+    return { has_saved_key: false, masked_key: "", api_key: "" };
+  }
+  return await res.json();
+}
+
+export async function saveAIConfig(apiKey: string): Promise<{
+  status: string;
+  message: string;
+  has_saved_key: boolean;
+}> {
+  const headers = getAuthHeaders();
+  const res = await fetch(`${getApiBaseUrl()}/manifests/ai-config`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ api_key: apiKey }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Erreur lors de l'enregistrement de la clé API");
+  }
+  return await res.json();
 }
 
 export async function recognizeManifestAI(params: {
   imageBase64?: string;
   imagesBase64?: string[];
   customApiKey?: string;
+  saveApiKey?: boolean;
 }): Promise<AIRecognitionResult> {
   const headers = getAuthHeaders();
   const primaryImage =
@@ -1277,6 +1315,7 @@ export async function recognizeManifestAI(params: {
       image_base64: primaryImage,
       images_base64: params.imagesBase64,
       custom_api_key: params.customApiKey,
+      save_api_key: params.saveApiKey,
     }),
   });
 
