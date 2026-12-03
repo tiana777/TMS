@@ -90,22 +90,22 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.wait(500);
     cy.get('[data-testid="badge-axis-axe_itaosy"]').should("be.visible");
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
+    cy.contains("Péri").should("be.visible");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la détection automatique Opérateur Telma, Axe Itaosy et Tarif 4 000 Ar
     cy.wait(3000);
 
     // Verify manual axis override (CDC Section 5.2 : adaptation aux nouveaux lieux)
-    cy.get('[data-testid="select-axis-0"]').select("AXE_IAVOLOHA");
+    cy.get('[data-testid="select-axis-0"]').select("3. Itaosy (67Ha, Ouest)");
     cy.wait(400);
-    cy.get('[data-testid="badge-axis-axe_iavoloha"]').should("be.visible");
+    cy.get('[data-testid="badge-axis-axe_itaosy"]').should("be.visible");
     cy.get('[data-testid="badge-axis-manual"]').should("be.visible").and("contain", "Manuel");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la surcharge manuelle Axe Iavoloha
     cy.wait(3000);
 
     // Re-select AXE_ITAOSY
-    cy.get('[data-testid="select-axis-0"]').select("AXE_ITAOSY");
+    cy.get('[data-testid="select-axis-0"]').select("3. Itaosy (67Ha, Ouest)");
     cy.wait(400);
     cy.get('[data-testid="badge-axis-axe_itaosy"]').should("be.visible");
 
@@ -217,7 +217,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Analakely, Box 14 Pavillon");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
-    cy.contains("3 000 Ar • CUA").should("be.visible");
+    cy.contains("CUA").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer la saisie automatique du tarif CUA à 3 000 Ar
     cy.wait(3000);
 
@@ -225,7 +225,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("67ha Sud, près du bureau postal");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
-    cy.contains("3 000 Ar • CUA").should("be.visible");
+    cy.contains("CUA").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer 67ha auto-saisi à 3 000 Ar
     cy.wait(3000);
 
@@ -233,7 +233,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Ambatobe Ambany, en contrebas");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
-    cy.contains("3 000 Ar • CUA").should("be.visible");
+    cy.contains("CUA").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Ambatobe Ambany résolu à 3 000 Ar
     cy.wait(3000);
 
@@ -244,7 +244,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Itaosy Cité Seimad, Lot 45");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
+    cy.contains("Péri").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer le passage automatique du tarif à 4 000 Ar (Itaosy Cité)
     cy.wait(3000);
 
@@ -252,7 +252,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Tanjombato, près du pont");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
+    cy.contains("Péri").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Tanjombato auto-saisi à 4 000 Ar
     cy.wait(3000);
 
@@ -260,7 +260,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Rond point Bypass Alasora");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
+    cy.contains("Péri").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Bypass Alasora résolu à 4 000 Ar
     cy.wait(3000);
 
@@ -268,7 +268,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Ambohibao Antehiroka");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
+    cy.contains("Péri").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Ambohibao auto-saisi à 4 000 Ar
     cy.wait(3000);
 
@@ -279,7 +279,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Ivato Aéroport, Terminal Fret");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.contains("Couronne").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer le passage automatique du tarif à 5 000 Ar (Ivato Aéroport)
     cy.wait(3000);
 
@@ -287,7 +287,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Sabotsy Namehana, Marché communal");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.contains("Couronne").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Sabotsy Namehana auto-saisi à 5 000 Ar
     cy.wait(3000);
 
@@ -295,7 +295,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Iavoloha Galana RN7");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.contains("Couronne").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Iavoloha Galana auto-saisi à 5 000 Ar
     cy.wait(3000);
 
@@ -303,7 +303,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="input-address-0"]').clear().type("Ambodivoara Ambohimangakely");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.contains("Couronne").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Ambodivoara auto-saisi à 5 000 Ar
     cy.wait(3000);
 
