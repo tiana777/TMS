@@ -20,6 +20,7 @@ import {
   AlertCircle,
   X,
   PlusCircle,
+  Trash2,
 } from "lucide-react";
 import { detectMalagasyPhone } from "../../lib/phone";
 import { detectAxisClient, isProvinceDestination, registerDynamicGare, syncMasterZones } from "../../lib/axis";
@@ -333,6 +334,80 @@ export default function ImportPage() {
             }
           : r
       )
+    );
+  };
+
+  const deleteRow = (rowIndex: number) => {
+    setParsedRows((prev) =>
+      prev
+        .filter((r) => r.index !== rowIndex)
+        .map((r, idx) => ({ ...r, index: idx + 1 }))
+    );
+  };
+
+  const updateRowTrackingNumber = (rowIndex: number, trackingNumber: string) => {
+    setParsedRows((prev) =>
+      prev.map((r) => (r.index === rowIndex ? { ...r, trackingNumber } : r))
+    );
+  };
+
+  const updateRowRecipientName = (rowIndex: number, recipientName: string) => {
+    setParsedRows((prev) =>
+      prev.map((r) => (r.index === rowIndex ? { ...r, recipientName } : r))
+    );
+  };
+
+  const updateRowRecipientPhone = (rowIndex: number, rawPhone: string) => {
+    const phoneDetect = detectMalagasyPhone(rawPhone);
+    setParsedRows((prev) =>
+      prev.map((r) => {
+        if (r.index !== rowIndex) return r;
+        const hasErrors = !phoneDetect.isValid;
+        const errorDetail = phoneDetect.errorMessage || (hasErrors ? "Numéro malgache invalide" : undefined);
+        return {
+          ...r,
+          recipientPhone: rawPhone,
+          phoneNormalized: phoneDetect.cleaned,
+          operator: phoneDetect.operator,
+          isValidPhone: phoneDetect.isValid,
+          hasErrors,
+          errorDetail,
+        };
+      })
+    );
+  };
+
+  const updateRowDeliveryAddress = (rowIndex: number, deliveryAddress: string) => {
+    const axisDetect = detectAxisClient(deliveryAddress || "Antananarivo");
+    setParsedRows((prev) =>
+      prev.map((r) => {
+        if (r.index !== rowIndex) return r;
+        const prov = isProvinceAxis(axisDetect.axis) || isProvinceDestination(deliveryAddress || "");
+        const mAmount = prov ? 0 : r.merchandiseAmount;
+        const fee = prov ? 0 : (r.deliveryFee > 0 ? r.deliveryFee : axisDetect.fee);
+        return {
+          ...r,
+          deliveryAddress,
+          axis: axisDetect.axis,
+          isFallbackAxis: axisDetect.isFallback,
+          fluxType: prov ? "PROVINCE" : "COD",
+          merchandiseAmount: mAmount,
+          deliveryFee: fee,
+          totalToCollect: mAmount + fee,
+        };
+      })
+    );
+  };
+
+  const updateRowDesignation = (rowIndex: number, designation: string) => {
+    setParsedRows((prev) =>
+      prev.map((r) => (r.index === rowIndex ? { ...r, designation } : r))
+    );
+  };
+
+  const updateRowObservation = (rowIndex: number, observation: string) => {
+    setParsedRows((prev) =>
+      prev.map((r) => (r.index === rowIndex ? { ...r, observation } : r))
     );
   };
 
@@ -1402,18 +1477,19 @@ export default function ImportPage() {
                 <tr className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
                   <th className="py-2.5 px-3">#</th>
                   <th className="py-2.5 px-3">Statut</th>
-                  <th className="py-2.5 px-3">Réf / BDR</th>
-                  <th className="py-2.5 px-3">Destinataire</th>
-                  <th className="py-2.5 px-3">Téléphone Brut</th>
+                  <th className="py-2.5 px-3">Réf / BDR (Éditable)</th>
+                  <th className="py-2.5 px-3">Destinataire (Éditable)</th>
+                  <th className="py-2.5 px-3">Téléphone Brut (Éditable)</th>
                   <th className="py-2.5 px-3">Normalisé</th>
                   <th className="py-2.5 px-3">Opérateur</th>
-                  <th className="py-2.5 px-3">Adresse</th>
-                  <th className="py-2.5 px-3">Axe (Éditable)</th>
-                  <th className="py-2.5 px-3">Désignation</th>
-                  <th className="py-2.5 px-3">Observation / Remarque</th>
+                  <th className="py-2.5 px-3">Adresse (Éditable)</th>
+                  <th className="py-2.5 px-3">Axe</th>
+                  <th className="py-2.5 px-3">Désignation (Éditable)</th>
+                  <th className="py-2.5 px-3">Observation (Éditable)</th>
                   <th className="py-2.5 px-3 text-right">COD (Marchandise)</th>
                   <th className="py-2.5 px-3 text-right">Fee (Frais)</th>
                   <th className="py-2.5 px-3 text-right">Total Dû</th>
+                  <th className="py-2.5 px-3 text-center">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-medium">
@@ -1434,39 +1510,59 @@ export default function ImportPage() {
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-bold text-slate-600">
-                      {row.trackingNumber || `BDR-auto`}
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="text"
+                        value={row.trackingNumber || ""}
+                        onChange={(e) => updateRowTrackingNumber(row.index, e.target.value)}
+                        placeholder="BDR-auto"
+                        className="w-28 px-2 py-1 text-xs font-mono font-bold rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
                     </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">{row.recipientName}</td>
-                    <td className="py-2.5 px-3 font-mono text-slate-500">{row.recipientPhone}</td>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="text"
+                        value={row.recipientName || ""}
+                        onChange={(e) => updateRowRecipientName(row.index, e.target.value)}
+                        placeholder="Nom destinataire"
+                        className="w-32 px-2 py-1 text-xs font-bold rounded-lg border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="text"
+                        value={row.recipientPhone || ""}
+                        onChange={(e) => updateRowRecipientPhone(row.index, e.target.value)}
+                        placeholder="034..."
+                        className="w-28 px-2 py-1 text-xs font-mono rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </td>
                     <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
                       {row.phoneNormalized || "---"}
                     </td>
                     <td className="py-2.5 px-3">
                       <OperatorBadge operator={row.operator as any} />
                     </td>
-                    <td className="py-2.5 px-3">{row.deliveryAddress}</td>
-                    <td className="py-2.5 px-3 max-w-[240px]">
-                      <div className="font-semibold text-slate-700 truncate" title={row.designation || ""}>
-                        {row.designation || "---"}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 max-w-[240px]">
-                      <div className="mt-1 text-[11px] text-slate-500 truncate" title={row.observation || ""}>
-                        {row.observation || "---"}
-                      </div>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="text"
+                        value={row.deliveryAddress || ""}
+                        onChange={(e) => updateRowDeliveryAddress(row.index, e.target.value)}
+                        placeholder="Quartier / Adresse"
+                        className="w-32 px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
                     </td>
                     <td className="py-2.5 px-3">
                       {row.isFallbackAxis && (
                         <div className="mb-1 space-y-1">
-                          <div className="text-[10px] font-bold text-amber-700">Quartier non reconnu : choisissez l&apos;axe</div>
+                          <div className="text-[10px] font-bold text-amber-700">Quartier non reconnu</div>
                           <button
                             type="button"
                             data-cy="add-unknown-zone-btn"
                             onClick={() => handleOpenAddZoneModal(row)}
                             className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100"
                           >
-                            <PlusCircle className="h-3 w-3" /> Ajouter ce quartier à l&apos;axe
+                            <PlusCircle className="h-3 w-3" /> Ajouter à l&apos;axe
                           </button>
                         </div>
                       )}
@@ -1485,6 +1581,24 @@ export default function ImportPage() {
                           <option value={row.axis}>{row.axis}</option>
                         )}
                       </select>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="text"
+                        value={row.designation || ""}
+                        onChange={(e) => updateRowDesignation(row.index, e.target.value)}
+                        placeholder="Désignation"
+                        className="w-32 px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <input
+                        type="text"
+                        value={row.observation || ""}
+                        onChange={(e) => updateRowObservation(row.index, e.target.value)}
+                        placeholder="Observation"
+                        className="w-36 px-2 py-1 text-xs rounded-lg border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono">
                       <input
@@ -1508,6 +1622,16 @@ export default function ImportPage() {
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-700">
                       {row.totalToCollect.toLocaleString("fr-FR")} Ar
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => deleteRow(row.index)}
+                        title="Supprimer cette ligne"
+                        className="p-1.5 text-rose-600 hover:bg-rose-100 rounded-lg transition"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}
