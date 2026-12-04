@@ -13,7 +13,7 @@ echo Ce script installe et configure l'application pour la mise en production :
 echo   1. Verification des prerequis systeme (Python 3.10+, Node.js, PostgreSQL)
 echo   2. Creation de l'environnement virtuel Python (backend\.venv)
 echo   3. Installation de toutes les dependances (packages Python et npm)
-echo   4. Initialisation de la base PostgreSQL (schema, 9 axes urbains, admin)
+echo   4. Initialisation et recreation propre de la base PostgreSQL (schema, 9 axes urbains, admin)
 echo   5. Compilation de production optimisee du Frontend (Next.js)
 echo   6. Configuration du pare-feu et raccourci sur le Bureau
 echo.

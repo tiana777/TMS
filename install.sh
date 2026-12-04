@@ -36,7 +36,7 @@ fi
 
 # Lancement du script de deploiement
 echo "[INFO] Execution du script de configuration..."
-python3 setup_server.py
+python3 setup_server.py "$@"
 
 echo ""
 echo "====================================================================="

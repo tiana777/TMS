@@ -273,6 +273,7 @@ def step_4_init_database(py_exe, args, database_url=None):
         env_copy = os.environ.copy()
         env_copy["PYTHONPATH"] = str(ROOT_DIR)
         env_copy["DATABASE_URL"] = candidate
+        env_copy["RECREATE_DB"] = "1" if getattr(args, "recreate_db", True) else "0"
 
         try:
             res = subprocess.run(
@@ -314,6 +315,7 @@ def step_4_init_database(py_exe, args, database_url=None):
                 env_copy = os.environ.copy()
                 env_copy["PYTHONPATH"] = str(ROOT_DIR)
                 env_copy["DATABASE_URL"] = manual_url
+                env_copy["RECREATE_DB"] = "1" if getattr(args, "recreate_db", True) else "0"
                 print("   • Dernière tentative avec le mot de passe fourni (120 secondes maximum)...", flush=True)
                 try:
                     res = subprocess.run(
@@ -496,6 +498,18 @@ def main():
     parser.add_argument("--db-url", type=str, default="", help="URL de la base de données PostgreSQL")
     parser.add_argument("--skip-build", action="store_true", help="Sauter la compilation Next.js")
     parser.add_argument("--skip-db", action="store_true", help="Sauter l'initialisation de la base PostgreSQL")
+    parser.add_argument(
+        "--recreate-db",
+        action="store_true",
+        default=True,
+        help="Recréer la base de données PostgreSQL à neuf pour un démarrage propre (défaut: True)",
+    )
+    parser.add_argument(
+        "--no-recreate-db",
+        action="store_false",
+        dest="recreate_db",
+        help="Conserver les tables existantes sans recréer la base",
+    )
     args = parser.parse_args()
 
     print_banner()

@@ -615,19 +615,22 @@ def apply_real_axes_migration(seed_samples: bool = False):
         print("Axes, zones, gares and coopératives successfully seeded.")
 
         # 3. Re-classify existing parcels based on delivery_address
-        print("Reclassifying existing stock parcels...")
-        from backend.app.domain.services.axis_detector import AxisAutoDetector
-        parcels = session.query(ParcelORM).filter(
-            ParcelORM.axe.in_(legacy_codes)
-        ).all()
-        reclassified_count = 0
-        for p in parcels:
-            detected = AxisAutoDetector.detect(p.lieu_detail or "")
-            p.axe = detected.axis.value
-            reclassified_count += 1
-        session.commit()
-        if reclassified_count > 0:
-            print(f"Reclassified {reclassified_count} parcels to new real axes.")
+        try:
+            from backend.app.domain.services.axis_detector import AxisAutoDetector
+            parcels = session.query(ParcelORM).filter(
+                ParcelORM.axe.in_(legacy_codes)
+            ).all()
+            reclassified_count = 0
+            for p in parcels:
+                detected = AxisAutoDetector.detect(p.lieu_detail or "")
+                p.axe = detected.axis.value
+                reclassified_count += 1
+            session.commit()
+            if reclassified_count > 0:
+                print(f"Reclassified {reclassified_count} parcels to new real axes.")
+        except Exception as ex:
+            session.rollback()
+            print(f"Notice during parcel reclassification: {ex}")
 
         # 4. Couriers are polyvalents: free them from fixed axis lock
         print("Freeing couriers from axis locking (polyvalent fleet)...")

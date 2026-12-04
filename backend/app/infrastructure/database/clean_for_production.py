@@ -21,7 +21,12 @@ import sys
 
 from sqlalchemy import text
 from backend.app.core.config import settings
-from backend.app.infrastructure.database.connection import SessionLocal, engine, ensure_database_exists
+from backend.app.infrastructure.database.connection import (
+    SessionLocal,
+    engine,
+    ensure_database_exists,
+    recreate_database,
+)
 from backend.app.infrastructure.persistence.models import (
     Base,
     AxisORM,
@@ -52,22 +57,37 @@ def clean_database_for_production():
     print("      🚀 NETTOYAGE STRICT BASE DE DONNÉES PRODUCTION (BLANK SLATE)     ")
     print("=======================================================================\n")
 
-    # 0. S'assurer que la base existe physiquement dans PostgreSQL
-    ensure_database_exists(settings.DATABASE_URL)
+    # 0. S'assurer que la base existe et la recréer à neuf pour éviter tout conflit de schéma
+    import os
+    should_recreate = os.environ.get("RECREATE_DB", "1").strip().lower() in ("1", "true", "yes", "oui")
+    if should_recreate:
+        print("0. Réinitialisation complète et propre de la base PostgreSQL...")
+        recreated = recreate_database(settings.DATABASE_URL)
+        engine.dispose()
+        if not recreated:
+            ensure_database_exists(settings.DATABASE_URL)
+    else:
+        ensure_database_exists(settings.DATABASE_URL)
 
-    # 0.B Création de toutes les tables si la base est vierge
-    print("0. Initialisation des tables & modèles de données...")
+    # 0.B Création de toutes les tables avec le schéma v5.1 complet
+    print("0.B Initialisation des tables & modèles de données...")
     Base.metadata.create_all(bind=engine)
     print("   ✓ Schéma des tables PostgreSQL prêt.")
 
-    # create_all() ne modifie pas les tables déjà existantes. Cette colonne
-    # est lue par apply_real_axes_migration() avant la purge : elle doit donc
-    # être ajoutée avant toute requête ORM sur colis.
+    # 0.C Paramètres système initiaux (A1, A4, A7)
     with engine.begin() as conn:
-        conn.execute(text(
-            "ALTER TABLE colis ADD COLUMN IF NOT EXISTS "
-            "frais_prepayes_vendeur BOOLEAN DEFAULT FALSE NOT NULL;"
-        ))
+        conn.execute(text("""
+            INSERT INTO parametres_systeme (code, valeur, description) VALUES
+            ('max_future_days', '30', 'Jours max dans le futur pour date_reception (A1)'),
+            ('frais_retour_regle', 'FIXE', 'Mode calcul frais retour: FIXE | POURCENTAGE | BAREME_PAR_AXE (A4)'),
+            ('frais_retour_montant_fixe', '2000', 'Montant fixe Ar si règle FIXE (A4)'),
+            ('frais_retour_pourcentage', '50', 'Pourcentage frais_livraison si règle POURCENTAGE (A4)'),
+            ('frais_retour_bareme_par_axe', '{"AXE_CENTRE":1500,"AXE_RN1":2000,"AXE_RN2":2500,"AXE_RN3":3000,"AXE_RN4":2500,"AXE_RN7":3000,"AXE_SUD_EST":2500,"AXE_PROVINCE":3000}', 'Bareme JSON axe->montant si règle BAREME_PAR_AXE (A4)'),
+            ('frais_retour_sur_report_client', 'false', 'Appliquer frais retour sur REPORTE imputable client (A4)'),
+            ('feature_frais_retour_enabled', 'true', 'Feature flag frais de retour (A4)'),
+            ('capacite_max_colis_absolue', '30', 'Plafond absolu anti-surcharge colis par tournée (A7)')
+            ON CONFLICT (code) DO NOTHING;
+        """))
 
     db = SessionLocal()
     try:
