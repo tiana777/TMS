@@ -20,6 +20,7 @@ class CreateParcelDTO(BaseModel):
     tracking_number: Optional[str] = None
     reception_date: Optional[str] = None  # YYYY-MM-DD (legacy, mapped to created_at)
     date_reception: Optional[str] = None  # YYYY-MM-DD (A1: date de réception métier, défaut = aujourd'hui)
+    reschedule_date: Optional[str] = None  # YYYY-MM-DD (date de livraison souhaitée / planifiée)
     axis: Optional[str] = None  # If None, auto-detected!
     is_manual_axis: bool = False
     receptionniste_id: Optional[int] = None

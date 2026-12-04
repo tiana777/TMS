@@ -52,6 +52,7 @@ import { AxisBadge } from "../../components/AxisBadge";
 import { FluxType, LogisticAxis, SenderType, Vendor, Partner } from "../../types";
 import { ReceptionistAgent, UserRole } from "../../components/HeaderUserRole";
 import { useCompany } from "../../context/CompanyContext";
+import { getTodayDateString } from "../../lib/date";
 
 interface InboundRow {
   id: string;
@@ -71,6 +72,7 @@ interface InboundRow {
   encaissementLieu?: "LIVREUR" | "SIEGE";
   fraisPrepayesVendeur?: boolean;
   timeMode?: "INTERVAL" | "SIMPLE";
+  deliveryDate?: string;
 }
 
 function extractTimeRange(val: string): { start: string; end: string } {
@@ -158,6 +160,7 @@ export default function InboundPage() {
   const [isSavingVendor, setIsSavingVendor] = useState<boolean>(false);
   const [printViewMode, setPrintViewMode] = useState<"BDR" | "LABELS">("BDR");
   const [showSenderSuggestions, setShowSenderSuggestions] = useState<boolean>(false);
+  const [globalDeliveryDate, setGlobalDeliveryDate] = useState<string>(getTodayDateString());
 
   // Modal state for adding a new sender / vendor
   const [isNewSenderModalOpen, setIsNewSenderModalOpen] = useState<boolean>(false);
@@ -316,6 +319,16 @@ export default function InboundPage() {
     };
   }, []);
 
+  const handleGlobalDeliveryDateChange = (val: string) => {
+    setGlobalDeliveryDate(val);
+    setRows((prev) =>
+      prev.map((r) => ({
+        ...r,
+        deliveryDate: val,
+      }))
+    );
+  };
+
   const duplicateRow = (index: number) => {
     const source = rows[index];
     if (!source) return;
@@ -324,6 +337,7 @@ export default function InboundPage() {
       id: `row-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       recipientName: "",
       recipientPhone: "",
+      deliveryDate: source.deliveryDate || globalDeliveryDate,
     };
     setRows((prev) => {
       const copy = [...prev];
@@ -347,6 +361,7 @@ export default function InboundPage() {
       deliveryFee: 3000,
       observation: "",
       encaissementLieu: "LIVREUR",
+      deliveryDate: globalDeliveryDate,
     }));
     setRows((prev) => [...prev, ...newRows]);
   };
@@ -368,6 +383,7 @@ export default function InboundPage() {
           deliveryFee: 3000,
           observation: "",
           encaissementLieu: "LIVREUR",
+          deliveryDate: globalDeliveryDate,
         },
       ]);
     }
@@ -742,6 +758,7 @@ export default function InboundPage() {
         merchandiseAmount: 0,
         deliveryFee: 3000,
         observation: "",
+        deliveryDate: globalDeliveryDate,
       },
     ]);
   };
@@ -897,6 +914,8 @@ export default function InboundPage() {
         observation: r.observation ? r.observation.trim() : undefined,
         encaissement_lieu: r.encaissementLieu || "LIVREUR",
         frais_prepayes_vendeur: Boolean(r.fraisPrepayesVendeur),
+        date_reception: getTodayDateString(),
+        reschedule_date: r.deliveryDate || globalDeliveryDate,
       }));
 
       const results = await createParcelBatch(payload);
@@ -924,44 +943,56 @@ export default function InboundPage() {
             </h2>
           </div>
 
-          {/* Sender Type Selector Tabs */}
-          <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 gap-1 self-start sm:self-auto">
-            <button
-              type="button"
-              data-testid="type-cybermarchand"
-              onClick={() => handleSenderTypeChange("CYBERMARCHAND")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                senderType === "CYBERMARCHAND"
-                  ? "bg-white text-blue-700 shadow-sm border border-slate-200"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" /> Cybermarchand
-            </button>
-            <button
-              type="button"
-              data-testid="type-particulier"
-              onClick={() => handleSenderTypeChange("PARTICULIER")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                senderType === "PARTICULIER"
-                  ? "bg-white text-emerald-700 shadow-sm border border-slate-200"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <User className="w-3.5 h-3.5" /> Particulier
-            </button>
-            <button
-              type="button"
-              data-testid="type-entreprise"
-              onClick={() => handleSenderTypeChange("ENTREPRISE")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                senderType === "ENTREPRISE"
-                  ? "bg-white text-indigo-700 shadow-sm border border-slate-200"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Building2 className="w-3.5 h-3.5" /> Entreprise / B2B
-            </button>
+          {/* Sender Type Selector Tabs & Global Delivery Date */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+              <span className="text-xs font-bold text-slate-700">🗓️ Date de Livraison :</span>
+              <input
+                type="date"
+                data-testid="input-global-delivery-date"
+                value={globalDeliveryDate}
+                onChange={(e) => handleGlobalDeliveryDateChange(e.target.value)}
+                className="text-xs font-mono font-bold text-blue-700 bg-transparent focus:outline-none cursor-pointer"
+              />
+            </div>
+            <div className="flex bg-slate-100 p-1.5 rounded-xl border border-slate-200 gap-1">
+              <button
+                type="button"
+                data-testid="type-cybermarchand"
+                onClick={() => handleSenderTypeChange("CYBERMARCHAND")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  senderType === "CYBERMARCHAND"
+                    ? "bg-white text-blue-700 shadow-sm border border-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" /> Cybermarchand
+              </button>
+              <button
+                type="button"
+                data-testid="type-particulier"
+                onClick={() => handleSenderTypeChange("PARTICULIER")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  senderType === "PARTICULIER"
+                    ? "bg-white text-emerald-700 shadow-sm border border-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <User className="w-3.5 h-3.5" /> Particulier
+              </button>
+              <button
+                type="button"
+                data-testid="type-entreprise"
+                onClick={() => handleSenderTypeChange("ENTREPRISE")}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  senderType === "ENTREPRISE"
+                    ? "bg-white text-indigo-700 shadow-sm border border-slate-200"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5" /> Entreprise / B2B
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1344,17 +1375,29 @@ export default function InboundPage() {
                 className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-slate-300 transition-all space-y-4"
               >
                 {/* Row Header */}
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-2">
                   <div className="flex items-center gap-2">
                     <span className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-800 text-xs font-black">
                       {idx + 1}
                     </span>
                     <span className="text-xs font-bold text-slate-700">
-                      Colis #{idx + 1} • Statut prévu : <span className="text-amber-700">EN_DEPOT</span>
+                      Colis #{idx + 1} • Statut : <span className="text-amber-700 font-bold">EN_DEPOT</span>
                     </span>
                   </div>
 
                   <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+                    {/* Per-row Delivery Date */}
+                    <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-lg border border-slate-200">
+                      <span className="text-[10px] font-bold text-slate-600">🗓️ Date :</span>
+                      <input
+                        type="date"
+                        data-testid={`input-date-${idx}`}
+                        value={row.deliveryDate || globalDeliveryDate}
+                        onChange={(e) => updateRow(idx, "deliveryDate", e.target.value)}
+                        className="text-xs font-mono font-bold text-blue-700 bg-transparent focus:outline-none cursor-pointer"
+                      />
+                    </div>
+
                     <span className="text-xs font-extrabold text-slate-800">
                       Total Dû : <span className="text-blue-700">{formatAriary(rowTotal)}</span>
                     </span>
@@ -2082,7 +2125,14 @@ export default function InboundPage() {
                       <tr key={p.id} className="hover:bg-slate-50">
                         <td className="p-2.5 font-bold text-slate-400">{i + 1}</td>
                         <td className="p-2.5 font-mono font-bold text-blue-700">BDR-{p.tracking_number}</td>
-                        <td className="p-2.5 font-semibold text-slate-800">{p.recipient_name}</td>
+                        <td className="p-2.5 font-semibold text-slate-800">
+                          {p.recipient_name}
+                          {p.reschedule_date && (
+                            <span className="text-[10px] text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200 block font-semibold mt-0.5 w-fit">
+                              🗓️ Livr. : {p.reschedule_date}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-2.5 font-mono text-slate-600">{p.recipient_phone_formatted || p.recipient_phone}</td>
                         <td className="p-2.5 text-slate-600 max-w-[180px] truncate">{p.delivery_address}</td>
                         <td className="p-2.5 text-slate-600 font-medium">{p.axis}</td>
@@ -2168,7 +2218,7 @@ export default function InboundPage() {
 
                     <div className="pt-1 border-t border-slate-200 flex items-center justify-between text-[10px] text-slate-400">
                       <span>Exp : {senderName}</span>
-                      <span>{new Date().toLocaleDateString("fr-FR")}</span>
+                      <span>{p.reschedule_date ? `Livr. : ${p.reschedule_date}` : new Date().toLocaleDateString("fr-FR")}</span>
                     </div>
                   </div>
                 ))}
@@ -2198,6 +2248,7 @@ export default function InboundPage() {
                     merchandiseAmount: 0,
                     deliveryFee: 3000,
                     observation: "",
+                    deliveryDate: globalDeliveryDate,
                   },
                 ]);
               }}

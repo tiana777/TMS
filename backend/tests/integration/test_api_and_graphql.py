@@ -109,6 +109,68 @@ class TestRESTandGraphQLAPI:
         assert deliver_res.json()["status"] == "LIVRE_ENCAISSE"
         assert deliver_res.json()["payment_method"] == "MVOLA"
 
+    def test_parcel_creation_with_reschedule_date_single_and_batch(self):
+        login_res = client.post(
+            "/api/v1/auth/login",
+            json={"username": "agent1", "password": "agent123"},
+        )
+        token = login_res.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # 1. Single parcel creation with reschedule_date
+        res = client.post(
+            "/api/v1/parcels",
+            json={
+                "vendor_id": 1,
+                "recipient_name": "Client Date Test",
+                "recipient_phone": "0381122334",
+                "delivery_address": "Analakely Centre",
+                "flux_type": "COD",
+                "merchandise_amount": 20000,
+                "delivery_fee": 3000,
+                "reschedule_date": "2026-12-10",
+            },
+            headers=headers,
+        )
+        assert res.status_code == 201
+        data = res.json()
+        assert data["reschedule_date"] == "2026-12-10"
+
+        # 2. Batch parcel creation with reschedule_date
+        batch_res = client.post(
+            "/api/v1/parcels/batch",
+            json={
+                "parcels": [
+                    {
+                        "vendor_id": 1,
+                        "recipient_name": "Client Batch 1",
+                        "recipient_phone": "0381122335",
+                        "delivery_address": "Analakely Centre",
+                        "flux_type": "COD",
+                        "merchandise_amount": 15000,
+                        "delivery_fee": 3000,
+                        "reschedule_date": "2026-12-12",
+                    },
+                    {
+                        "vendor_id": 1,
+                        "recipient_name": "Client Batch 2",
+                        "recipient_phone": "0381122336",
+                        "delivery_address": "Itaosy Centre",
+                        "flux_type": "COD",
+                        "merchandise_amount": 25000,
+                        "delivery_fee": 4000,
+                        "reschedule_date": "2026-12-15",
+                    },
+                ]
+            },
+            headers=headers,
+        )
+        assert batch_res.status_code == 201
+        batch_data = batch_res.json()
+        assert len(batch_data) == 2
+        assert batch_data[0]["reschedule_date"] == "2026-12-12"
+        assert batch_data[1]["reschedule_date"] == "2026-12-15"
+
     def test_parcel_separated_livre_and_encaisse_via_rest(self):
         # 1. Login as reception
         login_res = client.post(

@@ -8,6 +8,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
           id: 101,
           tracking_number: "0001",
           reception_date: "2026-11-07",
+          reschedule_date: "2026-11-07",
           vendor_id: 1,
           recipient_name: "Rasoa Nirina",
           recipient_phone: "0341234567",
@@ -24,6 +25,7 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
           id: 102,
           tracking_number: "0002",
           reception_date: "2026-11-07",
+          reschedule_date: "2026-11-07",
           vendor_id: 1,
           recipient_name: "Randria Paul",
           recipient_phone: "0321122334",
@@ -51,6 +53,10 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="type-cybermarchand"]').should("be.visible");
     cy.get('[data-testid="type-particulier"]').should("be.visible");
     cy.get('[data-testid="type-entreprise"]').should("be.visible");
+
+    // 1.2 Verify Global and Per-row Delivery Date inputs
+    cy.get('[data-testid="input-global-delivery-date"]').should("be.visible");
+    cy.get('[data-testid="input-date-0"]').should("be.visible");
 
     // Senders fields are empty by default (user requirement: vider par defaut)
     cy.get('[data-testid="sender-name-input"]').should("be.visible").and("have.value", "");

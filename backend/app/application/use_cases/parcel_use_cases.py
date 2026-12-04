@@ -338,6 +338,7 @@ class ParcelUseCases:
             tracking_number=tracking_number,
             reception_date=reception_date,
             date_reception=date_reception,
+            reschedule_date=dto.reschedule_date,
             vendor_id=effective_vendor_id,
             sender_type=sender_type_enum,
             sender_name=dto.sender_name,
