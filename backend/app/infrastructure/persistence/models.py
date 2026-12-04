@@ -40,7 +40,7 @@ class CourierORM(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     nom = Column(String(100), nullable=False)
-    telephone = Column(String(20), nullable=False, index=True)
+    telephone = Column(String(60), nullable=False, index=True)
     type_vehicule = Column(String(50), nullable=False)
     caution_garantie = Column(Float, default=0.0, nullable=False)
     capacite_max_colis = Column(Integer, default=30, nullable=False)
@@ -65,7 +65,7 @@ class VendorORM(Base):
         default="CYBERMARCHAND",
         nullable=False,
     )
-    telephone = Column(String(20), nullable=True)
+    telephone = Column(String(60), nullable=True)
     adresse = Column(String(255), nullable=True)
     email = Column(String(100), nullable=True)
     contact_responsable = Column(String(100), nullable=True)
@@ -176,14 +176,14 @@ class ParcelORM(Base):
         nullable=False,
     )
     expediteur_nom = Column(String(100), nullable=True)
-    expediteur_tel = Column(String(20), nullable=True)
+    expediteur_tel = Column(String(60), nullable=True)
     expediteur_adresse = Column(String(255), nullable=True)
     tournee_id = Column(Integer, ForeignKey("tournees.id"), nullable=True, index=True)
     livreur_id = Column(Integer, ForeignKey("livreurs.id"), nullable=True, index=True)
     partenaire_id = Column(Integer, ForeignKey("partenaires.id"), nullable=True, index=True)
     zone_id = Column(Integer, ForeignKey("zones.id"), nullable=True, index=True)
     client_nom = Column(String(100), nullable=False)
-    client_tel = Column(String(20), nullable=False, index=True)
+    client_tel = Column(String(60), nullable=False, index=True)
     designation = Column(String(255), nullable=True)
     lieu_detail = Column(Text, nullable=False)
     axe = Column(String(30), nullable=False, index=True)

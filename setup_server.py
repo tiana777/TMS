@@ -135,9 +135,16 @@ def step_2_configure_network_and_env(args):
         except Exception:
             pass
 
+    if existing_db_url and not existing_db_url.startswith(("postgresql", "sqlite")):
+        existing_db_url = None
+
     default_db_url = existing_db_url or "postgresql+psycopg://postgres:root@localhost:5432/tms_express_db"
     if args.db_url:
-        database_url = args.db_url.strip()
+        raw_db_url = args.db_url.strip()
+        if "://" not in raw_db_url:
+            database_url = f"postgresql+psycopg://postgres:{raw_db_url}@localhost:5432/tms_express_db"
+        else:
+            database_url = raw_db_url
     elif args.auto:
         database_url = default_db_url
         print("   • Mode automatique : utilisation de la configuration de base existante.")
@@ -149,7 +156,13 @@ def step_2_configure_network_and_env(args):
             ).strip()
         except (EOFError, KeyboardInterrupt):
             db_input = default_db_url
-        database_url = db_input if db_input else default_db_url
+        if db_input:
+            if "://" not in db_input:
+                database_url = f"postgresql+psycopg://postgres:{db_input}@localhost:5432/tms_express_db"
+            else:
+                database_url = db_input
+        else:
+            database_url = default_db_url
 
     # Écriture backend/.env
     backend_env_path = BACKEND_DIR / ".env"
