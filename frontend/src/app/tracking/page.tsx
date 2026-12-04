@@ -27,6 +27,7 @@ import {
   CreditCard,
   History,
   Lock,
+  StickyNote,
 } from "lucide-react";
 import { ParcelHistoryModal } from "../../components/ParcelHistoryModal";
 import {
@@ -308,6 +309,8 @@ export default function TrackingPage() {
   const [customCancelReason, setCustomCancelReason] = useState<string>("");
   const [isCreatingCancelReason, setIsCreatingCancelReason] = useState<boolean>(false);
   const [newCancelReasonInput, setNewCancelReasonInput] = useState<string>("");
+  const [cancelFeeOption, setCancelFeeOption] = useState<"NONE" | "FRAIS_ENCAISSES" | "FRAIS_A_RECLAMER">("NONE");
+  const [cancelCollectedFee, setCancelCollectedFee] = useState<number>(0);
 
   // Partial delivery & return states (ex: client prend 2 chaussures au lieu de 3)
   const [isPartialDelivery, setIsPartialDelivery] = useState<boolean>(false);
@@ -321,6 +324,8 @@ export default function TrackingPage() {
   const [phoneUpdateError, setPhoneUpdateError] = useState<string | null>(null);
 
   const [partnerName, setPartnerName] = useState<string>("Cotisse Transport");
+  const [editMemoInput, setEditMemoInput] = useState<string>("");
+  const [paymentReference, setPaymentReference] = useState<string>("");
   const [partnerReference, setPartnerReference] = useState<string>("");
   const [partnerFee, setPartnerFee] = useState<number>(10000);
   const [driverContact, setDriverContact] = useState<string>("");
@@ -762,7 +767,16 @@ export default function TrackingPage() {
         }
 
         payload.status = targetParcel.status === "LIVRE" || targetParcel.status === "SOUS_TRAITE" ? "ENCAISSE" : "LIVRE_ENCAISSE";
-        payload.payment_method = selectedPaymentMethod;
+        if (encaissementLieu === "LIVREUR") {
+          payload.payment_method = "ESPECES";
+          payload.partner_reference = undefined;
+        } else {
+          payload.payment_method = selectedPaymentMethod;
+          payload.partner_reference = paymentReference.trim() || undefined;
+          if (!payload.partner_reference) {
+            throw new Error("Veuillez saisir la référence du paiement virtuel / transaction.");
+          }
+        }
         payload.encaissement_lieu = encaissementLieu;
         if (encaissementLieu === "DIRECT_VENDEUR") {
           payload.repartition_vendeur = repartitionVendeur;
@@ -794,11 +808,25 @@ export default function TrackingPage() {
         }
       } else if (activeModal === "CANCEL") {
         payload.status = "ANNULE_RETOUR";
-        payload.incident_reason =
-          cancelReason === "Autre" ? customCancelReason.trim() : cancelReason;
-        if (!payload.incident_reason) {
+        const baseReason = cancelReason === "Autre" ? customCancelReason.trim() : cancelReason;
+        if (!baseReason) {
           throw new Error("Veuillez préciser le motif explicite de l'annulation/refus.");
         }
+
+        let feeNote = "";
+        const expectedFee = targetParcel.delivery_fee || 0;
+        if (cancelFeeOption === "FRAIS_ENCAISSES") {
+          const collected = Number(cancelCollectedFee) || 0;
+          const remaining = Math.max(0, expectedFee - collected);
+          feeNote = ` | Retourné — Frais encaissés par le livreur : ${collected.toLocaleString("fr-FR")} Ar`;
+          if (remaining > 0) {
+            feeNote += ` | Frais à réclamer chez l'expéditeur : ${remaining.toLocaleString("fr-FR")} Ar`;
+          }
+        } else if (cancelFeeOption === "FRAIS_A_RECLAMER" || expectedFee > 0) {
+          feeNote = ` | Frais à réclamer chez l'expéditeur : ${expectedFee.toLocaleString("fr-FR")} Ar`;
+        }
+
+        payload.incident_reason = `${baseReason}${feeNote}`;
       } else if (activeModal === "OUTSOURCE") {
         payload.status = "SOUS_TRAITE";
         payload.partner_name = partnerName;
@@ -887,11 +915,14 @@ export default function TrackingPage() {
     setPhoneUpdateError(null);
     setMobileMoneyPhone("");
     setPartnerReference("");
+    setPaymentReference("");
     setIsPartialDelivery(false);
     setPartialMerchandiseAmount(0);
     setPartialReturnNotes("");
     setEncaissementLieu("LIVREUR");
     setRepartitionVendeur("COD_SEUL");
+    setCancelFeeOption("NONE");
+    setCancelCollectedFee(0);
   };
 
   const handleReturnToHub = async (parcel: Parcel) => {
@@ -1008,6 +1039,7 @@ export default function TrackingPage() {
     setEditLocationModal({ isOpen: true, parcel });
     setEditAddressInput(parcel.delivery_address || "");
     setEditFeeInput(parcel.delivery_fee ?? 3000);
+    setEditMemoInput(parcel.observation || "");
     setEditError(null);
   };
 
@@ -1029,6 +1061,7 @@ export default function TrackingPage() {
     const isEnCours = parcel.status === "EN_COURS";
     const payload: any = {
       delivery_address: trimmedAddress,
+      observation: editMemoInput.trim() || undefined,
     };
 
     if (isEnCours) {
@@ -1054,6 +1087,7 @@ export default function TrackingPage() {
                 delivery_address: updated.delivery_address || trimmedAddress,
                 delivery_fee: updated.delivery_fee ?? (isEnCours ? Number(editFeeInput) : p.delivery_fee),
                 axis: updated.axis || p.axis,
+                observation: editMemoInput.trim() || undefined,
                 total_to_collect: (p.merchandise_amount || 0) + (isEnCours ? Number(editFeeInput) : p.delivery_fee),
               }
             : p
@@ -1629,7 +1663,7 @@ export default function TrackingPage() {
         ) : (
           <div className="space-y-3">
             {filteredParcels.map((parcel) => {
-              const isActionable = ["ASSIGNE", "EN_COURS"].includes(parcel.status);
+              const isActionable = ["EN_DEPOT", "ASSIGNE", "EN_COURS", "REPORTE"].includes(parcel.status);
               const isCompleted = ["LIVRE_ENCAISSE", "CLOTURE_CAISSE", "SOUS_TRAITE", "ANNULE_RETOUR"].includes(parcel.status);
 
               return (
@@ -1781,7 +1815,11 @@ export default function TrackingPage() {
                   <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
                     {/* Customer & Phone (4 cols) */}
                     <div className="md:col-span-4 space-y-1">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-700 font-bold bg-purple-50/70 border border-purple-200/80 px-2 py-1 rounded-lg">
+                        <Building2 className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                        <span>Expéditeur : <strong className="text-purple-900">{parcel.sender_name || "N/A"}</strong></span>
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-0.5">
                         <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="font-bold text-slate-900 text-sm">{parcel.recipient_name}</span>
                       </div>
@@ -1836,6 +1874,17 @@ export default function TrackingPage() {
                     </div>
                   </div>
 
+                  {/* Ergonomic Memo / Note Sticky Box if present */}
+                  {parcel.observation && (
+                    <div className="p-3 bg-amber-50/95 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-2.5 shadow-2xs">
+                      <StickyNote className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="flex-1 min-w-0">
+                        <span className="font-black uppercase tracking-wider text-[10px] text-amber-900 block mb-0.5">📝 Note / Mémo Interne :</span>
+                        <p className="font-semibold text-slate-800 break-words leading-snug">{parcel.observation}</p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Operational Event Alerts / Notes if any */}
                   {(parcel.reschedule_date || (parcel.status === "ANNULE_RETOUR" && parcel.incident_reason) || parcel.status === "SOUS_TRAITE" || parcel.payment_method || parcel.observation) && (
                     <div className="flex flex-wrap gap-1.5 pt-1 text-xs">
@@ -1878,7 +1927,7 @@ export default function TrackingPage() {
                       )}
                       {parcel.payment_method && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
-                          ✓ Encaissé via {parcel.payment_method}
+                          ✓ Encaissé via {parcel.payment_method} {parcel.partner_reference ? `(Réf: ${parcel.partner_reference})` : ""}
                         </span>
                       )}
                     </div>
@@ -2550,33 +2599,50 @@ export default function TrackingPage() {
               </div>
             )}
 
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-                Mode de Règlement Utilisé (Obligatoire)
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {[
-                  { id: "ESPECES", label: "💵 Espèces Physiques" },
-                  { id: "MVOLA", label: "📱 Telma MVola" },
-                  { id: "AIRTEL", label: "📱 Airtel Money" },
-                  { id: "ORANGE_MONEY", label: "📱 Orange Money" },
-                ].map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    data-cy={`payment-method-${m.id.toLowerCase()}`}
-                    onClick={() => setSelectedPaymentMethod(m.id)}
-                    className={`p-3 text-xs font-bold rounded-xl border transition text-left ${
-                      selectedPaymentMethod === m.id
-                        ? "bg-emerald-50 border-emerald-500 text-emerald-800 ring-2 ring-emerald-500/20"
-                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+            {encaissementLieu !== "LIVREUR" && (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
+                    Mode de Règlement Virtuel (Quai / Expéditeur - Pas d'espèces)
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {[
+                      { id: "MVOLA", label: "📱 Telma MVola" },
+                      { id: "AIRTEL", label: "📱 Airtel Money" },
+                      { id: "ORANGE_MONEY", label: "📱 Orange Money" },
+                      { id: "VIREMENT", label: "🏦 Virement / Bancaire" },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        data-cy={`payment-method-${m.id.toLowerCase()}`}
+                        onClick={() => setSelectedPaymentMethod(m.id)}
+                        className={`p-3 text-xs font-bold rounded-xl border transition text-left ${
+                          selectedPaymentMethod === m.id
+                            ? "bg-indigo-50 border-indigo-500 text-indigo-800 ring-2 ring-indigo-500/20"
+                            : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
+                    Référence de Paiement / Transaction (Obligatoire)
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    placeholder="Ex: Ref MVola TRK2026..., Virement n°..."
+                    className="w-full px-3 py-2 text-xs font-mono font-bold border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Mobile Money live phone regex verification (CDC 7.1) */}
             {["MVOLA", "AIRTEL", "ORANGE_MONEY"].includes(selectedPaymentMethod) && (
@@ -3173,6 +3239,70 @@ export default function TrackingPage() {
                 </div>
               </div>
 
+              {/* Refused Parcel Fee Collection Options */}
+              <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl space-y-3">
+                <label className="text-xs font-bold text-amber-900 block uppercase tracking-wider">
+                  Gestion des Frais de Livraison (Destinataire rencontré)
+                </label>
+                
+                <div className="space-y-2 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="cancelFeeOption"
+                      checked={cancelFeeOption === "NONE"}
+                      onChange={() => setCancelFeeOption("NONE")}
+                      className="text-amber-600"
+                    />
+                    <span>Retour sans frais (Annulation pure)</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="cancelFeeOption"
+                      checked={cancelFeeOption === "FRAIS_ENCAISSES"}
+                      onChange={() => {
+                        setCancelFeeOption("FRAIS_ENCAISSES");
+                        if (cancelCollectedFee === 0) setCancelCollectedFee(targetParcel.delivery_fee || 0);
+                      }}
+                      className="text-amber-600"
+                    />
+                    <span>Retourné — Frais encaissés par le livreur (Montant éditable)</span>
+                  </label>
+
+                  {cancelFeeOption === "FRAIS_ENCAISSES" && (
+                    <div className="pl-6 pt-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] text-slate-600 font-bold">Montant perçu (Ar) :</span>
+                        <input
+                          type="number"
+                          step="500"
+                          min={0}
+                          value={cancelCollectedFee}
+                          onChange={(e) => setCancelCollectedFee(Number(e.target.value) || 0)}
+                          className="w-32 px-2.5 py-1 text-xs font-mono font-bold border border-amber-300 rounded-lg bg-white"
+                        />
+                      </div>
+                      <p className="text-[10px] text-slate-500">
+                        Prévu : {targetParcel.delivery_fee || 0} Ar • Reste à réclamer chez l&apos;expéditeur : {Math.max(0, (targetParcel.delivery_fee || 0) - cancelCollectedFee).toLocaleString("fr-FR")} Ar
+                      </p>
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="cancelFeeOption"
+                      checked={cancelFeeOption === "FRAIS_A_RECLAMER"}
+                      onChange={() => setCancelFeeOption("FRAIS_A_RECLAMER")}
+                      className="text-amber-600"
+                    />
+                    <span>Frais à réclamer chez l&apos;expéditeur ({targetParcel.delivery_fee || 0} Ar)</span>
+                  </label>
+                </div>
+              </div>
+
               <p className="text-xs text-slate-500 bg-slate-50 p-3 rounded-xl border border-slate-200">
                 Le colis passera au statut <strong>ANNULE_RETOUR</strong> et devra être restitué au quai
                 pour retour physique au donneur d'ordre.
@@ -3741,6 +3871,21 @@ export default function TrackingPage() {
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Field 3: Memo / Note */}
+              <div className="pt-2 border-t border-slate-100">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                  📝 Note / Mémo interne (Optionnel)
+                </label>
+                <textarea
+                  data-cy="input-edit-memo"
+                  rows={2}
+                  value={editMemoInput}
+                  onChange={(e) => setEditMemoInput(e.target.value)}
+                  placeholder="Ex: Instruction spécifique client, code porte, consigne fragile..."
+                  className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium text-slate-800 transition"
+                />
               </div>
 
               {/* Summary box */}

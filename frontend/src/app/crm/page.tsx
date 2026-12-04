@@ -1144,7 +1144,7 @@ export default function CRMVendorsPage() {
                             <td className="px-2.5 py-2 print:py-1 print:px-1.5 text-right text-slate-600 text-xs print:text-[8.5px] font-mono">
                               <span className="whitespace-nowrap">{p.delivery_fee.toLocaleString("fr-FR")} Ar</span>
                               <span className="block text-[9px] font-sans font-semibold text-rose-700 print:text-black">
-                                À récupérer : {payoutBreakdown.feeToRecover.toLocaleString("fr-FR")} Ar
+                                {p.status === "ANNULE_RETOUR" ? "Frais à réclamer chez l'expéditeur :" : "À récupérer :"} {payoutBreakdown.feeToRecover.toLocaleString("fr-FR")} Ar
                               </span>
                               <span className="block text-[8px] font-sans text-slate-500 print:text-black">
                                 Reçu par : {payoutBreakdown.vendorFeeReceived > 0 ? "Expéditeur" : payoutBreakdown.siegeFeeReceived > 0 ? "Quai" : "Livreur"}

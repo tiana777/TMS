@@ -518,7 +518,11 @@ def update_partner(partner_id: int, data: CreatePartnerInputDTO, db: Session = D
 
 
 @router.delete("/partners/{partner_id}")
-def delete_partner(partner_id: int, db: Session = Depends(get_db)):
+def delete_partner(
+    partner_id: int,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "SUPERVISEUR"])),
+):
     p = db.query(PartnerORM).filter(PartnerORM.id == partner_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")

@@ -45,14 +45,14 @@ import {
   fetchAxes,
   updateParcelContact,
   fetchUsers,
+  fetchPartners,
 } from "@/lib/api";
 import { Courier, LogisticAxis, Parcel, Tour, UserItem } from "@/types";
 import { getTodayDateString } from "@/lib/date";
 
-const GARE_FILTERS = [
+const DEFAULT_GARE_FILTERS = [
   { id: "ALL", label: "Toutes les Gares", short: "Toutes Gares", keywords: [] as string[] },
-  { id: "Ambodivona", label: "Gare Ambodivona (Cotisse, Trans Texpress) → RN2 Est / Toamasina", short: "Ambodivona", keywords: ["ambodivona", "cotisse", "trans texpress", "toamasina", "tamatave"] },
-  { id: "Fasan'ny Karana", label: "Gare Fasan'ny Karana / Ankadimbahoaka (Kofmad, Soatrans) → RN7 Sud", short: "Fasan'ny Karana", keywords: ["fasan'ny karana", "fasankarana", "ankadimbahoaka", "kofmad", "soatrans", "antsirabe", "fianarantsoa"] },
+  { id: "Ambodivona", label: "Gare Ambodivona / Ambodivoina (Cotisse, Trans Texpress) → RN2 Est / Toamasina", short: "Ambodivona", keywords: ["ambodivona", "ambodivoina", "cotisse", "trans texpress", "toamasina", "tamatave"] },
   { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (Besady) → RN4 Nord-Ouest / Mahajanga", short: "Andohatapenaka", keywords: ["andohatapenaka", "maki", "besady", "mahajanga", "majunga"] },
   { id: "Anosibe", label: "Gare Anosibe → Ampitatafika", short: "Anosibe", keywords: ["anosibe"] },
   { id: "Ampasapito", label: "Gare Ampasapito → Ambohimangakely", short: "Ampasapito", keywords: ["ampasapito"] },
@@ -69,6 +69,7 @@ export default function DispatchProvincePage() {
   // Master data
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [receptionists, setReceptionists] = useState<UserItem[]>([]);
+  const [gareFilters, setGareFilters] = useState(DEFAULT_GARE_FILTERS);
 
   const receptionistFilters = [
     { id: "ALL", label: "Tous les Agents Référents (Vue Direction)", short: "Tous les Agents", icon: "👥" },
@@ -173,16 +174,50 @@ export default function DispatchProvincePage() {
 
   const loadData = async () => {
     try {
-      const [couriersList, pAxes, uList] = await Promise.all([
+      const [couriersList, pAxes, uList, partnersList] = await Promise.all([
         fetchCouriers(),
         fetchAxes("PROVINCE").catch(() => []),
         fetchUsers("RECEPTIONNISTE", false),
+        fetchPartners().catch(() => []),
       ]);
       setCouriers(couriersList);
       if (Array.isArray(pAxes)) {
         setProvinceAxes(pAxes);
       }
       setReceptionists(uList);
+
+      if (Array.isArray(partnersList) && partnersList.length > 0) {
+        const gareMap = new Map<string, string[]>();
+        partnersList.forEach((p: any) => {
+          const gare = (p.gare_rattachement || "").trim();
+          if (gare) {
+            if (!gareMap.has(gare)) {
+              gareMap.set(gare, []);
+            }
+            if (p.nom) {
+              gareMap.get(gare)!.push(p.nom.toLowerCase());
+            }
+          }
+        });
+
+        const dynamicFilters = [...DEFAULT_GARE_FILTERS];
+        gareMap.forEach((coops, gareName) => {
+          const existing = dynamicFilters.find(
+            (f) => f.id.toLowerCase() === gareName.toLowerCase() || gareName.toLowerCase().includes(f.id.toLowerCase())
+          );
+          if (existing) {
+            existing.keywords = Array.from(new Set([...existing.keywords, ...coops, gareName.toLowerCase()]));
+          } else {
+            dynamicFilters.push({
+              id: gareName,
+              label: `Gare ${gareName}`,
+              short: gareName,
+              keywords: [gareName.toLowerCase(), ...coops],
+            });
+          }
+        });
+        setGareFilters(dynamicFilters);
+      }
     } catch (e) {
       console.error("Error loading data", e);
     }
@@ -274,7 +309,7 @@ export default function DispatchProvincePage() {
       }
     }
     if (selectedGare !== "ALL") {
-      const gareFilter = GARE_FILTERS.find((g) => g.id === selectedGare);
+      const gareFilter = gareFilters.find((g) => g.id === selectedGare);
       const keywords = gareFilter?.keywords?.length ? gareFilter.keywords : [selectedGare.toLowerCase()];
       const textToSearch = `${p.delivery_address} ${p.axis_label} ${(p as any).partner_name || (p as any).nom_partenaire || ""}`.toLowerCase();
       if (!keywords.some((k) => textToSearch.includes(k.toLowerCase()))) return false;
@@ -640,13 +675,15 @@ export default function DispatchProvincePage() {
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {GARE_FILTERS.map((g) => {
+                {gareFilters.map((g) => {
                   const count =
                     g.id === "ALL"
                       ? provinceParcels.length
-                      : provinceParcels.filter((p) =>
-                          `${p.delivery_address} ${p.axis_label}`.toLowerCase().includes(g.id.toLowerCase())
-                        ).length;
+                      : provinceParcels.filter((p) => {
+                          const keywords = g.keywords?.length ? g.keywords : [g.id.toLowerCase()];
+                          const textToSearch = `${p.delivery_address} ${p.axis_label} ${(p as any).partner_name || (p as any).nom_partenaire || ""}`.toLowerCase();
+                          return keywords.some((k) => textToSearch.includes(k.toLowerCase()));
+                        }).length;
                   const isSelected = selectedGare === g.id;
                   return (
                     <button
@@ -1404,7 +1441,7 @@ export default function DispatchProvincePage() {
                   <option value="AXE_AMBOHIMANGAKELY">🏢 Gare Ampasapito ➔ Axe Ambohimangakely</option>
                   <option value="AXE_SABOTSY_NAMEHANA">🏢 Gare Andranobevava ➔ Axe Sabotsy Namehana (RN3 Nord)</option>
                   <option value="AXE_AMPITATAFIKA">🏢 Gare Anosibe ➔ Axe Ampitatafika</option>
-                  <option value="AXE_IAVOLOHA">🏢 Gare Ankadimbahoaka (Fasan'ny Karana) ➔ Axe Iavoloha (RN7 Sud)</option>
+                  <option value="AXE_IAVOLOHA">🏢 Gare Ankadimbahoaka ➔ Axe Iavoloha (RN7 Sud)</option>
                   <option value="AXE_CENTRE_1">🏢 Gare Behoririka ➔ Axe Centre Ville 1</option>
                   <option value="AXE_ITAOSY">🏢 Gare Andohatapenaka (Maki) ➔ Axe Itaosy (RN4 Ouest - Majunga)</option>
                   <option value="AXE_AMPITATAFIKA">🏢 Gare Anosizato ➔ Axe Ampitatafika (RN1)</option>

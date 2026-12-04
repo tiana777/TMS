@@ -453,3 +453,18 @@ class AuditLogORM(Base):
     )
 
 
+class AIConsumptionLogORM(Base):
+    """Journal de consommation des appels à l'API Google Gemini (Tokens et Coût en USD)."""
+    __tablename__ = "ai_consumption_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    model_name = Column(String(100), nullable=False)
+    prompt_tokens = Column(Integer, default=0, nullable=False)
+    completion_tokens = Column(Integer, default=0, nullable=False)
+    total_tokens = Column(Integer, default=0, nullable=False)
+    estimated_cost_usd = Column(Float, default=0.0, nullable=False)
+    status = Column(String(30), default="SUCCESS", nullable=False)
+    details = Column(Text, nullable=True)
+
+

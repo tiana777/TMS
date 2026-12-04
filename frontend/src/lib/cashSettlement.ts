@@ -169,13 +169,36 @@ export function calculateVendorPayoutBreakdown(
   parcel: CashCollectionParcel,
   merchandiseAmount = parcel.merchandise_amount,
 ): VendorPayoutBreakdown {
+  const isCanceledReturn = parcel.status === "ANNULE_RETOUR";
+  if (isCanceledReturn) {
+    const obs = parcel.observation || "";
+    const collectedFeeMatch = obs.match(/Frais encaissés par le livreur\s*[:=]\s*([\d\s,.]+)\s*Ar/i);
+    const collectedFee = collectedFeeMatch ? Number(collectedFeeMatch[1].replace(/\s/g, "").replace(",", ".")) : 0;
+    
+    const hasFeeToClaim = obs.includes("Frais à réclamer chez l'expéditeur") || (!collectedFee && (parcel.delivery_fee || 0) > 0);
+    const totalFee = parcel.frais_prepayes_vendeur ? 0 : Math.max(0, parcel.delivery_fee || 0);
+    const feeToRecover = hasFeeToClaim ? Math.max(0, totalFee - collectedFee) : 0;
+
+    return {
+      merchandiseToReverse: 0,
+      feeToRecover,
+      netToVendor: -feeToRecover,
+      vendorMerchandiseReceived: 0,
+      vendorFeeReceived: collectedFee,
+      courierMerchandiseReceived: 0,
+      courierFeeReceived: collectedFee,
+      siegeMerchandiseReceived: 0,
+      siegeFeeReceived: 0,
+    };
+  }
+
   const split = calculateParcelCollectionSplit(parcel, merchandiseAmount);
   const location = parcel.encaissement_lieu || "LIVREUR";
   const repartition = parcel.repartition_vendeur || "COD_SEUL";
   const isDirectVendorCodOnly =
     location === "DIRECT_VENDEUR" && repartition === "COD_SEUL";
   const feeToRecover = parcel.frais_prepayes_vendeur
-    ? Math.max(0, parcel.delivery_fee || 0)
+    ? 0
     : isDirectVendorCodOnly
       ? 0
       : Math.max(0, parcel.delivery_fee || 0);

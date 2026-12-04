@@ -28,16 +28,22 @@ export const WhatsAppModal: React.FC<WhatsAppModalProps> = ({ tour, onClose }) =
     ];
 
     parcels.forEach((p, idx) => {
-      lines.push(
+      const parcelLines = [
         `*${idx + 1}. Référence logistique : ${p.tracking_number || "N/A"}* [${p.flux_type}]`,
         `🏪 *Expéditeur :* ${p.sender_name || "N/A"}`,
         `👤 *Client :* ${p.recipient_name}`,
         `📞 *Tél :* ${p.recipient_phone_formatted} (${p.operator})`,
         `📍 *Lieu :* ${p.delivery_address}`,
         p.designation ? `📦 *Article :* ${p.designation}` : `📦 *Article :* Colis standard`,
-        `💵 *À Encaisser :* *${p.total_to_collect.toLocaleString("fr-FR")} Ar*`,
-        `─────────────────────────`
-      );
+        `💵 *Marchandise (COD) :* ${Number(p.merchandise_amount || 0).toLocaleString("fr-FR")} Ar`,
+        `🚚 *Frais de livraison :* ${Number(p.delivery_fee || 0).toLocaleString("fr-FR")} Ar`,
+        `💰 *Total Dû :* *${p.total_to_collect.toLocaleString("fr-FR")} Ar*`,
+      ];
+      if (p.observation || p.incident_reason) {
+        parcelLines.push(`💬 *Retour d'appel livreur :* ${p.incident_reason || p.observation}`);
+      }
+      parcelLines.push(`─────────────────────────`);
+      lines.push(...parcelLines);
     });
 
     lines.push(

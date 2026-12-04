@@ -17,6 +17,7 @@ import {
   Users,
   MapPin,
   Bike,
+  Sparkles,
 } from "lucide-react";
 
 const navigation = [
@@ -32,6 +33,7 @@ const navigation = [
   { name: "Référentiel Logistique", href: "/referentiel", icon: Settings },
   { name: "Performance Flotte", href: "/scorecards", icon: Award },
   { name: "Litiges & Recouvrement", href: "/disputes", icon: AlertTriangle },
+  { name: "Clé API & Consommation IA", href: "/ai-settings", icon: Sparkles },
 ];
 
 export const Sidebar: React.FC = () => {

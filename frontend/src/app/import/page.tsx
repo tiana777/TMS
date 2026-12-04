@@ -286,18 +286,27 @@ export default function ImportPage() {
         destinations: newZoneDestinations.trim() || undefined,
       });
 
-      if (zoneTargetRowIndex !== null) {
-        setParsedRows((prev) => prev.map((row) => row.index === zoneTargetRowIndex
-          ? {
+      setParsedRows((prev) =>
+        prev.map((row) => {
+          const addressMatches = row.deliveryAddress.trim().toLowerCase() === cleanName.toLowerCase();
+          if (addressMatches || row.index === zoneTargetRowIndex) {
+            const isProvince = isProvinceAxis(newZoneAxis) || isProvinceDestination(row.deliveryAddress);
+            const fluxType: FluxType = isProvince ? "PROVINCE" : "COD";
+            const mAmount = isProvince ? 0 : row.merchandiseAmount;
+            const fee = isProvince ? 0 : (created.tarif_livraison || newZoneFee);
+            return {
               ...row,
               axis: newZoneAxis as LogisticAxis,
               isFallbackAxis: false,
-              fluxType: (isProvinceAxis(newZoneAxis) || isProvinceDestination(row.deliveryAddress)) ? "PROVINCE" : "COD",
-              deliveryFee: created.tarif_livraison || newZoneFee,
-              totalToCollect: row.merchandiseAmount + (created.tarif_livraison || newZoneFee),
-            }
-          : row));
-      }
+              fluxType,
+              merchandiseAmount: mAmount,
+              deliveryFee: fee,
+              totalToCollect: mAmount + fee,
+            };
+          }
+          return row;
+        })
+      );
       setIsCreateZoneModalOpen(false);
       alert(`Quartier « ${cleanName} » ajouté à l'axe ${newZoneAxis}.`);
     } catch (err: any) {

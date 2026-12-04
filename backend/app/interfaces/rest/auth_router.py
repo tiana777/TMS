@@ -77,7 +77,7 @@ def list_users(
     role: Optional[str] = None,
     include_inactive: bool = True,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPER_ADMIN", "SUPERVISEUR"])),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "SUPERVISEUR"])),
 ):
     """List all registered platform users with optional role filtering."""
     if current_user.role == "RECEPTIONNISTE" and (not role or role.upper() != "RECEPTIONNISTE"):

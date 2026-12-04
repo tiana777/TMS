@@ -62,7 +62,7 @@ class PayoutUseCases:
 
         is_direct_vendor_cod_only = location == "DIRECT_VENDEUR" and repartition == "COD_SEUL"
         fee_to_recover = (
-            delivery_fee
+            0
             if bool(getattr(parcel, "frais_prepayes_vendeur", False))
             else 0 if is_direct_vendor_cod_only else delivery_fee
         )

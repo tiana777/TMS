@@ -9,7 +9,7 @@ cd /d "%~dp0"
 set "NODE_OPTIONS=--max-old-space-size=4096"
 
 echo =======================================================================
-echo          TMS EXPRESS 5.0 - DEMARRAGE DES SERVICES
+echo          TMS EXPRESS 5.0 - DEMARRAGE DES SERVICES (PRODUCTION)
 echo =======================================================================
 echo.
 
@@ -19,8 +19,7 @@ goto verif_frontend
 
 :venv_manquant
 echo [ERREUR] L'environnement virtuel 'backend\.venv' est introuvable.
-echo Veuillez lancer l'installateur d'abord :
-echo   double-cliquez sur install.bat
+echo Veuillez lancer l'installateur d'abord : install.bat
 echo.
 pause
 exit /b 1
@@ -33,7 +32,7 @@ goto check_backend
 :npm_manquant
 echo [INFO] Premier lancement detecte : installation des dependances frontend...
 cd /d "%~dp0\frontend"
-call npm install
+call npm install --silent
 cd /d "%~dp0"
 
 :check_backend
@@ -41,8 +40,8 @@ cd /d "%~dp0"
 netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul 2>&1
 if not errorlevel 1 goto backend_deja_actif
 
-echo [1/3] Lancement du Backend FastAPI sur le port 8000...
-start "TMS EXPRESS - Backend" /D "%~dp0" cmd /k "title TMS EXPRESS - Backend && set PYTHONPATH=. && backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload"
+echo [1/3] Lancement du Backend FastAPI sur le port 8000 (Arriere-plan)...
+start /min "TMS EXPRESS - Backend" /D "%~dp0" cmd /c "title TMS EXPRESS - Backend && set PYTHONPATH=. && backend\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"
 goto check_frontend
 
 :backend_deja_actif
@@ -53,24 +52,25 @@ echo [1/3] [DEJA ACTIF] Le Backend FastAPI tourne deja sur le port 8000.
 netstat -ano | findstr /R /C:":3000 .*LISTENING" >nul 2>&1
 if not errorlevel 1 goto frontend_deja_actif
 
-:: Vérification du build de production Next.js.
-:: Rebuild automatique si le build est absent ou plus ancien que le code frontend.
+:: Verification automatique si le frontend a ete modifie et necessite un rebuild
 set "NEEDS_BUILD=0"
 if not exist "frontend\.next\BUILD_ID" set "NEEDS_BUILD=1"
-if "%NEEDS_BUILD%"=="0" for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "$build=(Get-Item 'frontend\.next\BUILD_ID').LastWriteTime; $head=Get-Item '.git\HEAD'; $ref=Get-Item '.git\refs\heads\main' -ErrorAction SilentlyContinue; if (($head.LastWriteTime -gt $build) -or ($ref -and $ref.LastWriteTime -gt $build)) { '1' } else { '0' }"`) do set "NEEDS_BUILD=%%a"
+if "%NEEDS_BUILD%"=="0" for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "$build=(Get-Item 'frontend\.next\BUILD_ID').LastWriteTime; $latestMod = (Get-ChildItem 'frontend\src' -Recurse | Measure-Object -Property LastWriteTime -Maximum).Maximum; if ($latestMod -gt $build) { '1' } else { '0' }"`) do set "NEEDS_BUILD=%%a"
+
 if "%NEEDS_BUILD%"=="0" goto lancer_prod
-echo [INFO] Build de production requis : compilation Next.js en cours...
+echo [INFO] Modifications detectees dans le front-end : compilation Next.js en cours...
 cd /d "%~dp0\frontend"
 call npm run build
 if errorlevel 1 (
-    echo [ERREUR] La compilation Next.js a échoué. Le frontend ne sera pas lancé.
+    echo [ERREUR] La compilation Next.js a échoué.
+    pause
     exit /b 1
 )
 cd /d "%~dp0"
 
 :lancer_prod
-echo [2/3] Lancement du Frontend Next.js (Mode Serveur Production) sur le port 3000...
-start "TMS EXPRESS - Frontend" /D "%~dp0frontend" cmd /k "title TMS EXPRESS - Frontend && set NODE_OPTIONS=--max-old-space-size=4096 && npm run start"
+echo [2/3] Lancement du Frontend Next.js en Production sur le port 3000 (Arriere-plan)...
+start /min "TMS EXPRESS - Frontend" /D "%~dp0frontend" cmd /c "title TMS EXPRESS - Frontend && set NODE_OPTIONS=--max-old-space-size=4096 && npm run start"
 goto wait_servers
 
 :frontend_deja_actif
@@ -100,15 +100,10 @@ echo.
 echo   - Application Web  : http://localhost:3000
 echo   - Swagger API Docs : http://localhost:8000/docs
 echo.
-echo   Comptes de connexion :
-echo     * Super Admin : admin / admin123
-echo     * Directeur   : directeur / directeur123
-echo     * Agents      : agent1 a agent5 / agent123
-echo     * Livreurs    : livreur1 a livreur10 / livreur123
-echo.
 echo Ouverture automatique de votre navigateur sur http://localhost:3000 ...
 start http://localhost:3000
 echo.
-echo Conseil : Pour arreter proprement les serveurs, double-cliquez sur stop.bat
+echo Pour arreter proprement les serveurs, double-cliquez sur stop.bat
 echo.
-pause
+timeout /t 5 >nul
+exit

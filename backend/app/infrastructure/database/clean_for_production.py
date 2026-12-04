@@ -81,7 +81,7 @@ def clean_database_for_production():
         # 1.B Partenaires et coopératives régionales
         initial_partners = [
             {"nom": "Cotisse Transport VIP & Colis", "type": "COOPERATIVE", "gare_rattachement": "Ambodivona", "contact": "032 11 027 10"},
-            {"nom": "Soatrans Coopérative", "type": "COOPERATIVE", "gare_rattachement": "Fasan'ny Karana", "contact": "034 05 600 00"},
+            {"nom": "Soatrans Coopérative", "type": "COOPERATIVE", "gare_rattachement": "Ambodivona", "contact": "034 05 600 00"},
             {"nom": "Besady Plus Transport", "type": "COOPERATIVE", "gare_rattachement": "Andohatapenaka", "contact": "033 15 220 30"},
             {"nom": "Kofmad Transport Est", "type": "COOPERATIVE", "gare_rattachement": "Ambodivona", "contact": "032 55 440 01"},
         ]
@@ -202,14 +202,14 @@ def clean_database_for_production():
                 "username": "admin",
                 "email": "admin@tmsexpress.mg",
                 "role": "SUPER_ADMIN",
-                "nom_complet": "Super Administrateur",
+                "nom_complet": "CEO TSIORY",
                 "password": "admin123",
             },
             {
                 "username": "superviseur",
                 "email": "superviseur@tmsexpress.mg",
                 "role": "SUPERVISEUR",
-                "nom_complet": "Chef de Quai Dispatcher",
+                "nom_complet": "SUP TSIORY",
                 "password": "superviseur123",
             },
             {
@@ -219,30 +219,64 @@ def clean_database_for_production():
                 "nom_complet": "Aina Razafy",
                 "password": "agent123",
             },
-        ]
-
-        # Un livreur opérationnel au démarrage (polyvalent, aucun axe fixe par défaut)
-        production_couriers = [
             {
-                "id": 1,
-                "nom": "Rakoto Jean",
-                "telephone": "0341234501",
-                "type_vehicule": "Scooter 110cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
+                "username": "jeanpierre",
+                "email": "jyhpeh@gmail.com",
+                "role": "RECEPTIONNISTE",
+                "nom_complet": "Jean Pierre",
+                "password": "jeanpierre123",
+            },
+            {
+                "username": "patrick",
+                "email": "jeanpatrick@gmail.com",
+                "role": "RECEPTIONNISTE",
+                "nom_complet": "Jean Patrick",
+                "password": "patrick123",
+            },
+            {
+                "username": "manoela",
+                "email": "manoela@gmail.com",
+                "role": "SUPER_ADMIN",
+                "nom_complet": "Rahariniaina Manoela",
+                "password": "manoela123",
+            },
+            {
+                "username": "rivah",
+                "email": "rivah@gmail.com",
+                "role": "RECEPTIONNISTE",
+                "nom_complet": "Rivah",
+                "password": "rivah123",
             },
         ]
 
-        first_courier = production_couriers[0]
+        production_couriers = [
+            {"id": 1, "nom": "ANDOMOTO", "telephone": "0343375637", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 2, "nom": "ELIEMOTO", "telephone": "0346807864", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 3, "nom": "JUVENCEMOTO", "telephone": "0388597465", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 4, "nom": "ANDRYVELO", "telephone": "0344076355", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 5, "nom": "TOKYVELO", "telephone": "0388432845", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 6, "nom": "JULIENVELO", "telephone": "0388240514", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 7, "nom": "SAFIDY 2,0VELO", "telephone": "0345122346", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 8, "nom": "ELOIVELO", "telephone": "0349385277", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 9, "nom": "JEAN PAVELO", "telephone": "0385578475", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 10, "nom": "ALEXVELO", "telephone": "0389407368", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 11, "nom": "SAFIDYMOTO", "telephone": "0349790943", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 15, "nom": "AINA", "telephone": "0332919675 / 0344634483", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087 / 0341501054", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+        ]
+
         courier_users = [
             {
-                "username": "livreur1",
-                "email": "livreur1@tmsexpress.mg",
+                "username": f"livreur{idx+1}",
+                "email": f"livreur{idx+1}@tmsexpress.mg",
                 "role": "LIVREUR",
-                "nom_complet": first_courier["nom"],
+                "nom_complet": c["nom"],
                 "password": "livreur123",
             }
+            for idx, c in enumerate(production_couriers)
         ]
 
         allowed_usernames = [u["username"] for u in production_staff] + [u["username"] for u in courier_users]

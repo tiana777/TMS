@@ -68,7 +68,6 @@ const AXIS_OPTIONS: { code: LogisticAxis | "ALL"; label: string; short: string }
 const GARE_FILTERS = [
   { id: "ALL", label: "Toutes les Gares", keywords: [] as string[] },
   { id: "Ambodivona", label: "Gare Ambodivona (Cotisse, Trans Texpress)", keywords: ["ambodivona", "cotisse", "trans texpress", "toamasina", "tamatave"] },
-  { id: "Fasan'ny Karana", label: "Gare Fasan'ny Karana / Ankadimbahoaka (Kofmad, Soatrans)", keywords: ["fasan'ny karana", "fasankarana", "ankadimbahoaka", "kofmad", "soatrans"] },
   { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (Besady)", keywords: ["andohatapenaka", "maki", "besady"] },
   { id: "Anosibe", label: "Gare Anosibe", keywords: ["anosibe"] },
   { id: "Ampasapito", label: "Gare Ampasapito", keywords: ["ampasapito"] },
@@ -2003,7 +2002,7 @@ export default function DispatchPage() {
                   <option value="AXE_AMBOHIMANGAKELY">🏢 Gare Ampasapito ➔ Axe Ambohimangakely</option>
                   <option value="AXE_SABOTSY_NAMEHANA">🏢 Gare Andranobevava ➔ Axe Sabotsy Namehana (RN3 Nord)</option>
                   <option value="AXE_AMPITATAFIKA">🏢 Gare Anosibe ➔ Axe Ampitatafika</option>
-                  <option value="AXE_IAVOLOHA">🏢 Gare Ankadimbahoaka (Fasan'ny Karana) ➔ Axe Iavoloha (RN7 Sud)</option>
+                  <option value="AXE_IAVOLOHA">🏢 Gare Ankadimbahoaka ➔ Axe Iavoloha (RN7 Sud)</option>
                   <option value="AXE_CENTRE_1">🏢 Gare Behoririka ➔ Axe Centre Ville 1</option>
                   <option value="AXE_ITAOSY">🏢 Gare Andohatapenaka (Maki) ➔ Axe Itaosy (RN4 Ouest - Majunga)</option>
                   <option value="AXE_AMPITATAFIKA">🏢 Gare Anosizato ➔ Axe Ampitatafika (RN1)</option>

@@ -389,7 +389,7 @@ def run_reset_and_seed():
         print("\n--- 5. INITIALISATION DES PARTENAIRES COOPÉRATIVES ---")
         partners_data = [
             {"nom": "Cotisse Transport VIP & Colis", "type": "COOPERATIVE", "gare_rattachement": "Ambodivona", "contact": "032 11 027 10"},
-            {"nom": "Soatrans Coopérative", "type": "COOPERATIVE", "gare_rattachement": "Fasan'ny Karana", "contact": "034 05 600 00"},
+            {"nom": "Soatrans Coopérative", "type": "COOPERATIVE", "gare_rattachement": "Ambodivona", "contact": "034 05 600 00"},
             {"nom": "Besady Plus Transport", "type": "COOPERATIVE", "gare_rattachement": "Andohatapenaka", "contact": "033 15 220 30"},
             {"nom": "Kofmad Transport Est", "type": "COOPERATIVE", "gare_rattachement": "Ambodivona", "contact": "032 55 440 01"},
         ]

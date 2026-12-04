@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.infrastructure.database.connection import get_db
-from backend.app.infrastructure.persistence.models import ParametreSystemeORM
+from backend.app.infrastructure.persistence.models import ParametreSystemeORM, AIConsumptionLogORM
 
 router = APIRouter(prefix="/manifests", tags=["AI Vision & OCR"])
 
@@ -112,6 +112,72 @@ def save_ai_config(req: SaveAIConfigRequest, db: Session = Depends(get_db)):
         "message": "Clé API Gemini enregistrée avec succès en base de données.",
         "has_saved_key": bool(cleaned),
     }
+
+
+def log_ai_consumption(db: Session, model_name: str, prompt_tokens: int, completion_tokens: int, total_tokens: int, estimated_cost_usd: float, status: str = "SUCCESS", details: str = None):
+    try:
+        log = AIConsumptionLogORM(
+            model_name=model_name,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            estimated_cost_usd=estimated_cost_usd,
+            status=status,
+            details=details,
+        )
+        db.add(log)
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
+@router.get("/ai-consumption")
+def get_ai_consumption(db: Session = Depends(get_db)):
+    """Récupère l'historique des consommations d'API IA et les totaux (tokens et coût USD)."""
+    try:
+        logs = db.query(AIConsumptionLogORM).order_by(AIConsumptionLogORM.timestamp.desc()).limit(150).all()
+        total_calls = len(logs)
+        total_prompt_tokens = sum(l.prompt_tokens for l in logs)
+        total_completion_tokens = sum(l.completion_tokens for l in logs)
+        total_tokens = sum(l.total_tokens for l in logs)
+        total_cost_usd = round(sum(l.estimated_cost_usd for l in logs), 6)
+
+        return {
+            "status": "SUCCESS",
+            "summary": {
+                "total_calls": total_calls,
+                "total_prompt_tokens": total_prompt_tokens,
+                "total_completion_tokens": total_completion_tokens,
+                "total_tokens": total_tokens,
+                "total_cost_usd": total_cost_usd,
+            },
+            "logs": [
+                {
+                    "id": l.id,
+                    "timestamp": l.timestamp.isoformat(),
+                    "model_name": l.model_name,
+                    "prompt_tokens": l.prompt_tokens,
+                    "completion_tokens": l.completion_tokens,
+                    "total_tokens": l.total_tokens,
+                    "estimated_cost_usd": l.estimated_cost_usd,
+                    "status": l.status,
+                    "details": l.details,
+                }
+                for l in logs
+            ],
+        }
+    except Exception:
+        return {
+            "status": "SUCCESS",
+            "summary": {
+                "total_calls": 0,
+                "total_prompt_tokens": 0,
+                "total_completion_tokens": 0,
+                "total_tokens": 0,
+                "total_cost_usd": 0.0,
+            },
+            "logs": [],
+        }
 
 
 def decode_base64_image(b64_str: str) -> tuple[bytes, str]:
@@ -530,10 +596,22 @@ async def recognize_manifest_form(
 
     active_key = (custom_api_key or "").strip() or get_persisted_gemini_key(db)
 
-    return await process_manifest_recognition(
+    res = await process_manifest_recognition(
         image_items=image_items,
         custom_api_key=active_key,
     )
+    if res.status == "SUCCESS" and res.total_tokens and res.total_tokens > 0:
+        log_ai_consumption(
+            db=db,
+            model_name=res.model or "gemini-flash",
+            prompt_tokens=res.prompt_tokens or 0,
+            completion_tokens=res.completion_tokens or 0,
+            total_tokens=res.total_tokens or 0,
+            estimated_cost_usd=res.estimated_cost_usd or 0.0,
+            status="SUCCESS",
+            details=f"{res.count} colis extraits (Form)",
+        )
+    return res
 
 
 @router.post("/recognize-ai-json", response_model=AIRecognitionResponse)
@@ -567,8 +645,20 @@ async def recognize_manifest_json(
     else:
         active_key = get_persisted_gemini_key(db)
 
-    return await process_manifest_recognition(
+    res = await process_manifest_recognition(
         image_items=image_items,
         custom_api_key=active_key,
         is_sample=bool(req.is_sample),
     )
+    if res.status == "SUCCESS" and res.total_tokens and res.total_tokens > 0:
+        log_ai_consumption(
+            db=db,
+            model_name=res.model or "gemini-flash",
+            prompt_tokens=res.prompt_tokens or 0,
+            completion_tokens=res.completion_tokens or 0,
+            total_tokens=res.total_tokens or 0,
+            estimated_cost_usd=res.estimated_cost_usd or 0.0,
+            status="SUCCESS",
+            details=f"{res.count} colis extraits (JSON)",
+        )
+    return res

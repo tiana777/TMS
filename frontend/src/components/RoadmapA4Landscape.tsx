@@ -14,6 +14,10 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
   const { company } = useCompany();
   const parcels = tour.parcels || [];
 
+  const totalMerchandise = parcels.reduce((sum, p) => p.encaissement_lieu === "SIEGE" ? sum : sum + Number(p.merchandise_amount || 0), 0);
+  const totalFee = parcels.reduce((sum, p) => sum + Number(p.delivery_fee || 0), 0);
+  const grandTotal = totalMerchandise + totalFee;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto print:static print:block print:inset-auto print:bg-white print:p-0 print:overflow-visible">
       <div className="bg-white text-black rounded-xl shadow-2xl w-full max-w-[96vw] 2xl:max-w-7xl overflow-hidden flex flex-col max-h-[92vh] border border-slate-300 print:max-h-none print:h-auto print:max-w-none print:rounded-none print:shadow-none print:border-0 print:static print:w-full print:overflow-visible">
@@ -121,15 +125,16 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                 >
                   <thead className="bg-slate-100 print:bg-slate-100 print:table-header-group">
                     <tr>
-                      <th className="w-[8%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">N° / BDR</th>
-                      <th className="w-[15%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Destinataire / Téléphone</th>
-                      <th className="w-[16%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Lieu de livraison</th>
-                      <th className="w-[22%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Article / Consigne</th>
-                      <th className="w-[7%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Flux</th>
-                      <th className="w-[5%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">COD / Marchandise</th>
-                      <th className="w-[5%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">Frais livraison</th>
-                      <th className="w-[12%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Observation</th>
-                      <th className="w-[10%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Signature / Heure</th>
+                      <th className="w-[7%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">N° / BDR</th>
+                      <th className="w-[12%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Expéditeur</th>
+                      <th className="w-[14%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Destinataire / Téléphone</th>
+                      <th className="w-[15%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Lieu de livraison</th>
+                      <th className="w-[18%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Article / Consigne</th>
+                      <th className="w-[6%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Flux</th>
+                      <th className="w-[7%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">COD</th>
+                      <th className="w-[7%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1 text-right">Frais</th>
+                      <th className="w-[8%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Obs</th>
+                      <th className="w-[10%] border border-slate-400 px-2 py-1.5 print:px-1 print:py-1">Signature</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -141,13 +146,15 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                       >
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 font-bold">
                           <span className="block text-slate-500">[{index + 1}]</span>
-                          Référence logistique : {parcel.tracking_number || "N/A"}
+                          {parcel.tracking_number || "N/A"}
+                        </td>
+                        <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 font-bold text-slate-800 break-words">
+                          {parcel.sender_name || "N/A"}
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 break-words">
-                          <span className="block text-slate-500">Expéditeur : {parcel.sender_name || "N/A"}</span>
                           <span className="block font-bold">{parcel.recipient_name || "Client"}</span>
                           <span className="block">{parcel.recipient_phone_formatted || parcel.recipient_phone || "N/A"}</span>
-                          <span className="block text-slate-500">{parcel.operator || "—"}</span>
+                          <span className="block text-slate-500 text-[9px]">{parcel.operator || "—"}</span>
                         </td>
                         <td className="border border-slate-300 px-2 py-2 print:px-1 print:py-1 break-words">
                           <span className="block">{parcel.delivery_address || "—"}</span>
@@ -198,9 +205,13 @@ export const RoadmapA4Landscape: React.FC<RoadmapA4LandscapeProps> = ({ tour, on
                     )}
                   </tbody>
                 </table>
-                <div className="flex justify-between gap-3 bg-slate-100 border-x border-b border-slate-400 px-2 py-1.5 print:px-1 print:py-1 font-black text-xs print:text-[9px]">
-                  <span>TOTAL À ENCAISSER PAR LE LIVREUR</span>
-                  <span className="shrink-0">{Number(tour.theoretical_total || 0).toLocaleString("fr-FR")} Ar</span>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-1 bg-slate-100 border-x border-b border-slate-400 px-2 py-1.5 print:px-1 print:py-1 font-black text-[11px] print:text-[8.5px]">
+                  <span>TOTAL À ENCAISSER PAR LE LIVREUR (Marchandises + Frais de livraison)</span>
+                  <div className="flex items-center gap-3 text-right">
+                    <span>Marchandises (COD) : {totalMerchandise.toLocaleString("fr-FR")} Ar</span>
+                    <span>+ Frais de port : {totalFee.toLocaleString("fr-FR")} Ar</span>
+                    <span className="text-blue-700">= TOTAL : {grandTotal.toLocaleString("fr-FR")} Ar</span>
+                  </div>
                 </div>
               </div>
             </section>

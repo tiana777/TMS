@@ -61,57 +61,33 @@ def setup_clean_db_and_4_couriers():
         db.commit()
         print("Purge effectuee et contrainte de role mise a jour pour inclure LIVREUR.")
 
-        print("\n=== 2. CREATION DES 4 VRAIS LIVREURS MALGACHES ===")
+        print("\n=== 2. CREATION DES 16 VRAIS LIVREURS MALGACHES ===")
         real_couriers_data = [
-            {
-                "id": 1,
-                "nom": "Rakoto Jean (Livreur 01 - Moto)",
-                "telephone": "0341234567",
-                "type_vehicule": "Scooter 110cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-                "actif": 1,
-            },
-            {
-                "id": 2,
-                "nom": "Rabe Michel (Livreur 02 - Moto)",
-                "telephone": "0321122334",
-                "type_vehicule": "Scooter 125cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-                "actif": 1,
-            },
-            {
-                "id": 3,
-                "nom": "Andry Nirina (Livreur 03 - Moto)",
-                "telephone": "0334455667",
-                "type_vehicule": "Moto Cross 150cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-                "actif": 1,
-            },
-            {
-                "id": 4,
-                "nom": "Randria Paul (Livreur 04 - Fourgonnette)",
-                "telephone": "0348899001",
-                "type_vehicule": "Fourgonnette Navette Transit",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": None,
-                "actif": 1,
-            },
+            {"id": 1, "nom": "ANDOMOTO", "telephone": "0343375637", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None, "actif": 1},
+            {"id": 2, "nom": "ELIEMOTO", "telephone": "0346807864", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None, "actif": 1},
+            {"id": 3, "nom": "JUVENCEMOTO", "telephone": "0388597465", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None, "actif": 1},
+            {"id": 4, "nom": "ANDRYVELO", "telephone": "0344076355", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 5, "nom": "TOKYVELO", "telephone": "0388432845", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 6, "nom": "JULIENVELO", "telephone": "0388240514", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 7, "nom": "SAFIDY 2,0VELO", "telephone": "0345122346", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 8, "nom": "ELOIVELO", "telephone": "0349385277", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 9, "nom": "JEAN PAVELO", "telephone": "0385578475", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 10, "nom": "ALEXVELO", "telephone": "0389407368", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 11, "nom": "SAFIDYMOTO", "telephone": "0349790943", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None, "actif": 1},
+            {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 15, "nom": "AINA", "telephone": "0332919675 / 0344634483", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087 / 0341501054", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
         ]
 
         for c_data in real_couriers_data:
             c = CourierORM(**c_data)
             db.add(c)
         db.commit()
-        db.execute(text("SELECT setval('livreurs_id_seq', 4, true);"))
+        db.execute(text("SELECT setval('livreurs_id_seq', 16, true);"))
         db.commit()
-        print("4 vrais livreurs crees avec IDs 1, 2, 3, 4.")
+        print("16 vrais livreurs crees avec IDs 1 à 16.")
 
         print("\n=== 3. CREATION / MISE A JOUR DES COMPTES DE CONNEXION LIVREURS ===")
         courier_users_data = [

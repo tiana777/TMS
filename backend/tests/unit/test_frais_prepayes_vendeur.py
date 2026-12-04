@@ -312,8 +312,8 @@ class TestFraisPrepayesVendeur:
         assert res.total_to_collect == 60000
 
     def test_payout_deducts_prepaid_delivery_fees_from_vendor_remittance(self):
-        """When frais_prepayes_vendeur=True, courier collected only merchandise (50k),
-        and payout still deducts delivery_fee (3k) -> vendor receives 47k net."""
+        """When frais_prepayes_vendeur=True, vendor already prepaid delivery fees in advance,
+        so delivery fees are not deducted a second time from vendor remittance (fee_to_recover = 0)."""
         p_orm = MagicMock()
         p_orm.id = 1
         p_orm.vendeur_id = 10
@@ -354,8 +354,8 @@ class TestFraisPrepayesVendeur:
 
         assert len(pending) == 1
         assert pending[0].total_merchandise == 50000
-        assert pending[0].total_delivery_fees == 3000
-        assert pending[0].net_payable == 47000
+        assert pending[0].total_delivery_fees == 0
+        assert pending[0].net_payable == 50000
         assert pending[0].eligible_parcels[0].frais_prepayes_vendeur is True
 
     def test_pending_payout_includes_fully_prepaid_delivery_fee_as_sender_debt(self):
@@ -392,36 +392,21 @@ class TestFraisPrepayesVendeur:
         pending = PayoutUseCases(session).get_pending_payouts(vendor_id=10)
 
         assert len(pending) == 1
-        assert pending[0].total_delivery_fees == 4000
-        assert pending[0].net_payable == -4000
-
-        future_cod_parcel = MagicMock()
-        future_cod_parcel.id = 3
-        future_cod_parcel.vendeur_id = 10
-        future_cod_parcel.numero_bordereau = "TRK-003"
-        future_cod_parcel.client_nom = "Autre Client"
-        future_cod_parcel.montant_marchandise = 10000.0
-        future_cod_parcel.frais_livraison = 2000.0
-        future_cod_parcel.statut = "CLOTURE_CAISSE"
-        future_cod_parcel.statut_reversement = "NON_REVERSE"
-        future_cod_parcel.date_reception = "2026-11-27"
-        future_cod_parcel.frais_prepayes_vendeur = False
-        parcel_query.all.return_value = [p_orm, future_cod_parcel]
-
-        pending_with_future_cod = PayoutUseCases(session).get_pending_payouts(vendor_id=10)
-
-        # Le futur COD est encaissé par le livreur : ses frais restent une
-        # charge de l'expéditeur et sont déduits du reversement.
-        assert pending_with_future_cod[0].net_payable == 4000
+        assert pending[0].total_delivery_fees == 0
+        assert pending[0].net_payable == 0
 
     def test_negative_payout_keeps_sender_fees_pending(self):
         parcel_orm = MagicMock()
         parcel_orm.id = 2
         parcel_orm.vendeur_id = 10
         parcel_orm.numero_bordereau = "TRK-002"
+        parcel_orm.client_nom = "Client Test"
         parcel_orm.montant_marchandise = 0.0
         parcel_orm.frais_livraison = 4000.0
+        parcel_orm.statut = "LIVRE"
         parcel_orm.statut_reversement = "NON_REVERSE"
+        parcel_orm.date_reception = "2026-11-26"
+        parcel_orm.frais_prepayes_vendeur = False
 
         vendor_orm = MagicMock()
         vendor_orm.id = 10

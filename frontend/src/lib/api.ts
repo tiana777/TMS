@@ -1264,6 +1264,30 @@ export interface AIRecognitionResult {
   estimated_cost_usd?: number;
 }
 
+export interface AIConsumptionLog {
+  id: number;
+  timestamp: string;
+  model_name: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  status: string;
+  details?: string;
+}
+
+export interface AIConsumptionData {
+  status: string;
+  summary: {
+    total_calls: number;
+    total_prompt_tokens: number;
+    total_completion_tokens: number;
+    total_tokens: number;
+    total_cost_usd: number;
+  };
+  logs: AIConsumptionLog[];
+}
+
 export async function fetchAIConfig(): Promise<{
   has_saved_key: boolean;
   masked_key: string;
@@ -1275,6 +1299,21 @@ export async function fetchAIConfig(): Promise<{
   });
   if (!res.ok) {
     return { has_saved_key: false, masked_key: "", api_key: "" };
+  }
+  return await res.json();
+}
+
+export async function fetchAIConsumption(): Promise<AIConsumptionData> {
+  const headers = getAuthHeaders();
+  const res = await fetch(`${getApiBaseUrl()}/manifests/ai-consumption`, {
+    headers,
+  });
+  if (!res.ok) {
+    return {
+      status: "ERROR",
+      summary: { total_calls: 0, total_prompt_tokens: 0, total_completion_tokens: 0, total_tokens: 0, total_cost_usd: 0 },
+      logs: [],
+    };
   }
   return await res.json();
 }

@@ -879,15 +879,20 @@ class ParcelUseCases:
         return self._to_response_dto(saved, include_history=True)
 
     def delete_parcel(self, parcel_id: int, user_role: str, user_id: Optional[int] = None) -> bool:
-        """Supprime définitivement un colis et ses enregistrements associés. Réservé SUPERVISEUR et SUPER_ADMIN."""
-        if user_role not in ["SUPERVISEUR", "SUPER_ADMIN"]:
+        """Supprime définitivement un colis. SUPERVISEUR/SUPER_ADMIN peuvent tout supprimer, RECEPTIONNISTE uniquement si EN_DEPOT."""
+        if user_role not in ["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"]:
             raise BusinessRuleViolationException(
-                f"Action non autorisée. Profil requis : SUPERVISEUR ou SUPER_ADMIN (profil actuel : {user_role})."
+                f"Action non autorisée. Profil requis : RECEPTIONNISTE, SUPERVISEUR ou SUPER_ADMIN (profil actuel : {user_role})."
             )
 
         parcel_orm = self.db.query(ParcelORM).filter(ParcelORM.id == parcel_id).first()
         if not parcel_orm:
             raise DomainException(f"Colis #{parcel_id} introuvable.")
+
+        if user_role == "RECEPTIONNISTE" and parcel_orm.statut != "EN_DEPOT":
+            raise BusinessRuleViolationException(
+                f"Action non autorisée. Un réceptionniste ne peut supprimer que les colis encore en dépôt (EN_DEPOT). Statut actuel : {parcel_orm.statut}."
+            )
 
         from backend.app.infrastructure.persistence.models import (
             CourierDebtORM,
@@ -927,14 +932,21 @@ class ParcelUseCases:
         return True
 
     def delete_parcels(self, parcel_ids: List[int], user_role: str, user_id: Optional[int] = None) -> dict:
-        """Supprime par lot une liste de colis. Réservé SUPERVISEUR et SUPER_ADMIN."""
-        if user_role not in ["SUPERVISEUR", "SUPER_ADMIN"]:
+        """Supprime par lot une liste de colis. RECEPTIONNISTE uniquement si EN_DEPOT."""
+        if user_role not in ["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"]:
             raise BusinessRuleViolationException(
-                f"Action non autorisée. Profil requis : SUPERVISEUR ou SUPER_ADMIN (profil actuel : {user_role})."
+                f"Action non autorisée. Profil requis : RECEPTIONNISTE, SUPERVISEUR ou SUPER_ADMIN (profil actuel : {user_role})."
             )
 
         if not parcel_ids:
             return {"success": True, "deleted_count": 0, "deleted_ids": [], "errors": []}
+
+        for pid in parcel_ids:
+            p_orm = self.db.query(ParcelORM).filter(ParcelORM.id == pid).first()
+            if p_orm and user_role == "RECEPTIONNISTE" and p_orm.statut != "EN_DEPOT":
+                raise BusinessRuleViolationException(
+                    f"Colis #{p_orm.numero_bordereau or pid} n'est plus en dépôt (statut : {p_orm.statut}). Suppression interdite pour un réceptionniste."
+                )
 
         from backend.app.infrastructure.persistence.models import (
             CourierDebtORM,
