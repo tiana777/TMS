@@ -39,6 +39,7 @@ from backend.app.infrastructure.persistence.models import (
     ParcelORM,
     TourORM,
     CompanySettingsORM,
+    ParametreSystemeORM,
 )
 from backend.app.infrastructure.security.auth import hash_password
 from backend.app.infrastructure.database.seed_real_urban_axes import apply_real_axes_migration
@@ -74,23 +75,29 @@ def clean_database_for_production():
     Base.metadata.create_all(bind=engine)
     print("   ✓ Schéma des tables PostgreSQL prêt.")
 
-    # 0.C Paramètres système initiaux (A1, A4, A7)
-    with engine.begin() as conn:
-        conn.execute(text("""
-            INSERT INTO parametres_systeme (code, valeur, description) VALUES
-            ('max_future_days', '30', 'Jours max dans le futur pour date_reception (A1)'),
-            ('frais_retour_regle', 'FIXE', 'Mode calcul frais retour: FIXE | POURCENTAGE | BAREME_PAR_AXE (A4)'),
-            ('frais_retour_montant_fixe', '2000', 'Montant fixe Ar si règle FIXE (A4)'),
-            ('frais_retour_pourcentage', '50', 'Pourcentage frais_livraison si règle POURCENTAGE (A4)'),
-            ('frais_retour_bareme_par_axe', '{"AXE_CENTRE":1500,"AXE_RN1":2000,"AXE_RN2":2500,"AXE_RN3":3000,"AXE_RN4":2500,"AXE_RN7":3000,"AXE_SUD_EST":2500,"AXE_PROVINCE":3000}', 'Bareme JSON axe->montant si règle BAREME_PAR_AXE (A4)'),
-            ('frais_retour_sur_report_client', 'false', 'Appliquer frais retour sur REPORTE imputable client (A4)'),
-            ('feature_frais_retour_enabled', 'true', 'Feature flag frais de retour (A4)'),
-            ('capacite_max_colis_absolue', '30', 'Plafond absolu anti-surcharge colis par tournée (A7)')
-            ON CONFLICT (code) DO NOTHING;
-        """))
-
     db = SessionLocal()
     try:
+        # 0.C Paramètres système initiaux (A1, A4, A7)
+        initial_params = [
+            {"code": "max_future_days", "valeur": "30", "description": "Jours max dans le futur pour date_reception (A1)"},
+            {"code": "frais_retour_regle", "valeur": "FIXE", "description": "Mode calcul frais retour: FIXE | POURCENTAGE | BAREME_PAR_AXE (A4)"},
+            {"code": "frais_retour_montant_fixe", "valeur": "2000", "description": "Montant fixe Ar si règle FIXE (A4)"},
+            {"code": "frais_retour_pourcentage", "valeur": "50", "description": "Pourcentage frais_livraison si règle POURCENTAGE (A4)"},
+            {
+                "code": "frais_retour_bareme_par_axe",
+                "valeur": '{"AXE_CENTRE":1500,"AXE_RN1":2000,"AXE_RN2":2500,"AXE_RN3":3000,"AXE_RN4":2500,"AXE_RN7":3000,"AXE_SUD_EST":2500,"AXE_PROVINCE":3000}',
+                "description": "Bareme JSON axe->montant si règle BAREME_PAR_AXE (A4)",
+            },
+            {"code": "frais_retour_sur_report_client", "valeur": "false", "description": "Appliquer frais retour sur REPORTE imputable client (A4)"},
+            {"code": "feature_frais_retour_enabled", "valeur": "true", "description": "Feature flag frais de retour (A4)"},
+            {"code": "capacite_max_colis_absolue", "valeur": "30", "description": "Plafond absolu anti-surcharge colis par tournée (A7)"},
+        ]
+        for p in initial_params:
+            existing = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == p["code"]).first()
+            if not existing:
+                db.add(ParametreSystemeORM(**p))
+        db.commit()
+
         # ---------------------------------------------------------------------
         # 1. CONSOLIDATION INITIALE DU RÉFÉRENTIEL (AXES & ZONES)
         # ---------------------------------------------------------------------
