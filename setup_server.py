@@ -50,7 +50,10 @@ def get_local_ip():
         s.close()
         return ip
     except Exception:
-        return "127.0.0.1"
+        try:
+            return socket.gethostbyname(socket.gethostname())
+        except Exception:
+            return "127.0.0.1"
 
 
 def run_cmd(cmd, cwd=None, exit_on_fail=True, shell=True):
@@ -65,6 +68,12 @@ def run_cmd(cmd, cwd=None, exit_on_fail=True, shell=True):
 
 def step_1_check_prerequisites():
     print("\n[Étape 1/6] 🔍 Vérification des prérequis système...")
+
+    # Ajout du chemin Node.js sous Windows si présent mais non encore dans le PATH
+    if IS_WINDOWS:
+        common_node = Path(r"C:\Program Files\nodejs")
+        if common_node.exists() and str(common_node) not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = f"{common_node};{os.environ.get('PATH', '')}"
 
     # Node.js
     node_ok = shutil.which("node") is not None
@@ -149,6 +158,15 @@ def step_2_configure_network_and_env(args):
 DATABASE_URL={database_url}
 SECRET_KEY={secret_key}
 ENVIRONMENT=production
+PROJECT_NAME="TMS EXPRESS"
+COMPANY_NAME="RASOLONJATOVO TSIORY MANANTSOA TEDD (ARIA BOX)"
+COMPANY_NIF="6005585688"
+COMPANY_STAT="47110112021004864"
+COMPANY_RCS="RCS Antananarivo 2026"
+COMPANY_CIF="0141713 / DGI - N"
+COMPANY_ADDRESS="Lot II T 70 B Ampandrana Atsinanana, Antananarivo 101"
+COMPANY_PHONE="+261 34 00 000 00"
+COMPANY_EMAIL="contact@ariabox.mg"
 """
     with open(backend_env_path, "w", encoding="utf-8") as f:
         f.write(backend_env_content)
@@ -160,15 +178,15 @@ ENVIRONMENT=production
 NEXT_PUBLIC_API_URL="http://{server_host}:8000/api/v1"
 
 # Identifiants de l'Entreprise et de l'Application
-NEXT_PUBLIC_APP_NAME="VIT MAD"
-NEXT_PUBLIC_COMPANY_NAME="VIT MAD LOGISTICS"
-NEXT_PUBLIC_COMPANY_NIF="4001234567"
-NEXT_PUBLIC_COMPANY_STAT="52291 11 2021 0 10245"
-NEXT_PUBLIC_COMPANY_RCS="RCS Antananarivo 2021 B 00123"
-NEXT_PUBLIC_COMPANY_CIF="0123456/DGI-J"
-NEXT_PUBLIC_COMPANY_ADDRESS="Tsiazotafo / Analakely, Antananarivo 101"
+NEXT_PUBLIC_APP_NAME="TMS EXPRESS"
+NEXT_PUBLIC_COMPANY_NAME="RASOLONJATOVO TSIORY MANANTSOA TEDD (ARIA BOX)"
+NEXT_PUBLIC_COMPANY_NIF="6005585688"
+NEXT_PUBLIC_COMPANY_STAT="47110112021004864"
+NEXT_PUBLIC_COMPANY_RCS="RCS Antananarivo 2026"
+NEXT_PUBLIC_COMPANY_CIF="0141713 / DGI - N"
+NEXT_PUBLIC_COMPANY_ADDRESS="Lot II T 70 B Ampandrana Atsinanana, Antananarivo 101"
 NEXT_PUBLIC_COMPANY_PHONE="+261 34 00 000 00"
-NEXT_PUBLIC_COMPANY_EMAIL="contact@vitmad.mg"
+NEXT_PUBLIC_COMPANY_EMAIL="contact@ariabox.mg"
 NEXT_PUBLIC_CURRENCY="MGA"
 """
     with open(frontend_env_path, "w", encoding="utf-8") as f:
@@ -182,14 +200,32 @@ def step_3_setup_backend_venv():
     print("\n[Étape 3/6] 🐍 Installation de l'environnement Python & Dépendances Backend...")
 
     venv_dir = BACKEND_DIR / ".venv"
-    if not venv_dir.exists():
-        print("   • Création du virtualenv...")
-        run_cmd(f'"{sys.executable}" -m venv "{venv_dir}"')
-    else:
-        print("   • Virtualenv déjà présent.")
-
     pip_exe = venv_dir / ("Scripts/pip.exe" if IS_WINDOWS else "bin/pip")
     py_exe = venv_dir / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
+
+    # Vérification si le venv existant est sain et exécutable sur cette machine
+    is_venv_healthy = False
+    if venv_dir.exists() and py_exe.exists():
+        try:
+            check = subprocess.run(
+                [str(py_exe), "-c", "import sys; sys.exit(0)"],
+                capture_output=True,
+                timeout=5,
+            )
+            is_venv_healthy = (check.returncode == 0)
+        except Exception:
+            is_venv_healthy = False
+
+    if not is_venv_healthy:
+        if venv_dir.exists():
+            print("   • L'environnement virtuel existant provient d'une autre machine ou est invalide.")
+            print("   • Recréation propre du virtualenv pour cette machine...")
+            shutil.rmtree(venv_dir, ignore_errors=True)
+        else:
+            print("   • Création du virtualenv...")
+        run_cmd(f'"{sys.executable}" -m venv "{venv_dir}"')
+    else:
+        print("   • Virtualenv déjà présent et opérationnel sur cette machine.")
 
     print("   • Mise à jour de pip et installation des packages...")
     run_cmd(f'"{py_exe}" -m pip install --upgrade pip', exit_on_fail=False)
@@ -231,7 +267,7 @@ def step_4_init_database(py_exe, args, database_url=None):
     for attempt, candidate in enumerate(candidate_urls, start=1):
         print(
             f"   • Tentative PostgreSQL {attempt}/{len(candidate_urls)} "
-            "(initialisation limitée à 60 secondes)...",
+            "(initialisation limitée à 120 secondes)...",
             flush=True,
         )
         env_copy = os.environ.copy()
@@ -245,10 +281,10 @@ def step_4_init_database(py_exe, args, database_url=None):
                 env=env_copy,
                 capture_output=True,
                 text=True,
-                timeout=60,
+                timeout=120,
             )
         except subprocess.TimeoutExpired:
-            print("   ⚠️ Délai dépassé après 60 secondes. Arrêt pour éviter de relancer le nettoyage.")
+            print("   ⚠️ Délai dépassé après 120 secondes. Vérifiez que le service PostgreSQL est bien démarré.")
             return False
 
         if res.returncode == 0:
@@ -278,7 +314,7 @@ def step_4_init_database(py_exe, args, database_url=None):
                 env_copy = os.environ.copy()
                 env_copy["PYTHONPATH"] = str(ROOT_DIR)
                 env_copy["DATABASE_URL"] = manual_url
-                print("   • Dernière tentative avec le mot de passe fourni (60 secondes maximum)...", flush=True)
+                print("   • Dernière tentative avec le mot de passe fourni (120 secondes maximum)...", flush=True)
                 try:
                     res = subprocess.run(
                         [str(py_exe), "-m", clean_script],
@@ -286,10 +322,10 @@ def step_4_init_database(py_exe, args, database_url=None):
                         env=env_copy,
                         capture_output=True,
                         text=True,
-                        timeout=60,
+                        timeout=120,
                     )
                 except subprocess.TimeoutExpired:
-                    print("   ⚠️ Délai dépassé : vérifiez que PostgreSQL est démarré et accessible.")
+                    print("   ⚠️ Délai dépassé : vérifiez que PostgreSQL est démarré et accessible sur le port 5432.")
                     return False
                 if res.returncode == 0:
                     print("   ✓ Base de données initialisée avec succès.")
@@ -404,10 +440,19 @@ def create_desktop_shortcut():
     if not IS_WINDOWS:
         return
     try:
-        desktop = Path(os.environ.get("USERPROFILE", "")) / "Desktop"
-        if not desktop.exists():
-            desktop = Path(os.environ.get("USERPROFILE", "")) / "Bureau"
-        if desktop.exists():
+        user_prof = os.environ.get("USERPROFILE", "")
+        desktop = None
+        for candidate in [
+            Path(user_prof) / "Desktop",
+            Path(user_prof) / "Bureau",
+            Path(user_prof) / "OneDrive" / "Desktop",
+            Path(user_prof) / "OneDrive" / "Bureau",
+        ]:
+            if candidate.exists():
+                desktop = candidate
+                break
+
+        if desktop and desktop.exists():
             vbs_script = desktop / "Demarrer TMS EXPRESS.bat"
             with open(vbs_script, "w", encoding="utf-8") as f:
                 f.write(f'@echo off\ncd /d "{ROOT_DIR}"\ncall start.bat\n')

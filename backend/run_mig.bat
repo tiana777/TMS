@@ -1,3 +1,3 @@
 @echo off
-cd /d F:\TMS'B\backend
+cd /d "%~dp0"
 python run_migration_pg.py

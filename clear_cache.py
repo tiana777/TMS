@@ -1,10 +1,15 @@
 import os
 import subprocess
 
+from pathlib import Path
+ROOT_DIR = Path(__file__).resolve().parent
+frontend_dir = ROOT_DIR / 'frontend'
+
 # Clear .next directory
-next_dir = os.path.join(os.getcwd(), '.next')
-if os.path.exists(next_dir):
-    subprocess.run(['rm', '-rf', next_dir], check=True)
+next_dir = frontend_dir / '.next'
+if next_dir.exists():
+    import shutil
+    shutil.rmtree(next_dir, ignore_errors=True)
     print('Cleared .next directory')
 
 # Run TypeScript check
@@ -12,7 +17,7 @@ result = subprocess.run(
     ['npx', 'tsc', '--noEmit'],
     capture_output=True,
     text=True,
-    cwd=r'F:\TMS'B\frontend'
+    cwd=str(frontend_dir)
 )
 print('STDOUT:', result.stdout[-500:] if result.stdout else 'none')
 print('STDERR:', result.stderr[-500:] if result.stderr else 'none')

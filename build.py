@@ -1,6 +1,8 @@
 import os
 import sys
-os.chdir(r"F:\TMS'B")
+from pathlib import Path
+ROOT_DIR = Path(__file__).resolve().parent
+os.chdir(ROOT_DIR)
 print("Current dir:", os.getcwd())
 print("Clearing .next...")
 if os.path.exists("frontend/.next"):
