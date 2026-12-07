@@ -92,7 +92,11 @@ def get_current_user(
             payload = decode_access_token(token)
             user_id = payload.get("sub")
             if user_id:
-                user = db.query(UserORM).filter(UserORM.id == user_id, UserORM.actif == 1).first()
+                try:
+                    uid = int(user_id)
+                    user = db.query(UserORM).filter(UserORM.id == uid, UserORM.actif == 1).first()
+                except (ValueError, TypeError):
+                    user = db.query(UserORM).filter(UserORM.username == str(user_id).lower(), UserORM.actif == 1).first()
                 if user:
                     return user
         except HTTPException:

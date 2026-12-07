@@ -1,16 +1,13 @@
 """Script d'initialisation et de nettoyage de la base de données pour la PRODUCTION.
 
-Configuration demandée par l'utilisateur :
+Configuration demandée :
 - 0 Colis au départ (vierge)
 - 0 Tournées au départ (vierge)
 - 0 Dettes, litiges, encaissements ou reversements
 - 0 Expéditeurs / Donneurs d'ordre au départ (créés à la volée dès l'arrivée de colis réels ou via CRM)
-- 1 livreur opérationnel dans la flotte, avec un seul compte de connexion LIVREUR
-- 4 comptes de connexion, un par rôle :
-  * 1 Super Admin : admin
-  * 1 Superviseur : superviseur
-  * 1 Réceptionniste : agent1
-  * 1 Livreur : livreur1
+- 16 livreurs opérationnels de production dans la table 'livreurs' (CourierORM) sans axe par défaut (assigned_axis=None)
+- AUCUN compte de connexion livreur dans la table 'utilisateurs' (les livreurs n'ont pas de compte réel sur l'application)
+- 7 comptes staff d'exploitation dans la table 'utilisateurs' (Super Admin, Superviseur, Réceptionnistes de quai)
 - Préservation du Référentiel Géographique & Partenaires :
   * 9 axes urbains réels et leurs zones / tarifs
   * Gares routières et coopératives partenaires
@@ -162,7 +159,7 @@ def clean_database_for_production():
         
         print(f"   ✓ Colis supprimés : {r_colis}")
         print(f"   ✓ Tournées supprimées : {r_tours}")
-        print(f"   ✓ Flotte livreurs purgée : {r_couriers} (0 livreur au départ)")
+        print(f"   ✓ Flotte livreurs purgée : {r_couriers}")
         print(f"   ✓ Expéditeurs purgés : {r_vendors} (0 expéditeur au départ)")
         print(f"   ✓ Coopératives de test purgées : {deleted_test_partners}")
         print(f"   ✓ Historiques statuts purgés : {r_hist}")
@@ -201,6 +198,10 @@ def clean_database_for_production():
         db.execute(text("""
             ALTER TABLE utilisateurs ADD CONSTRAINT utilisateurs_role_check 
             CHECK (role IN ('RECEPTIONNISTE', 'SUPERVISEUR', 'SUPER_ADMIN', 'LIVREUR'));
+
+            ALTER TABLE colis DROP CONSTRAINT IF EXISTS colis_type_flux_check;
+            ALTER TABLE colis ADD CONSTRAINT colis_type_flux_check 
+            CHECK (type_flux IN ('COD', 'SIMPLE', 'RETOUR', 'PROVINCE', 'ENTREPRISE'));
 
             ALTER TABLE colis ADD COLUMN IF NOT EXISTS dernier_agent_id INTEGER REFERENCES utilisateurs(id);
             ALTER TABLE colis ADD COLUMN IF NOT EXISTS dernier_agent_nom VARCHAR(255);
@@ -291,24 +292,15 @@ def clean_database_for_production():
             {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
             {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
             {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
-            {"id": 15, "nom": "AINA", "telephone": "0332919675 / 0344634483", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
-            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087 / 0341501054", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 15, "nom": "AINA", "telephone": "0332919675", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
         ]
 
-        courier_users = [
-            {
-                "username": f"livreur{idx+1}",
-                "email": f"livreur{idx+1}@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": c["nom"],
-                "password": "livreur123",
-            }
-            for idx, c in enumerate(production_couriers)
-        ]
+        allowed_usernames = [u["username"] for u in production_staff]
 
-        allowed_usernames = [u["username"] for u in production_staff] + [u["username"] for u in courier_users]
-
-        for u_data in production_staff + courier_users:
+        # Les livreurs n'ont aucun compte de connexion web dans l'application.
+        # Seuls les comptes du personnel d'exploitation (Hub) sont créés dans 'utilisateurs'.
+        for u_data in production_staff:
             user = db.query(UserORM).filter(UserORM.username == u_data["username"]).first()
             if not user:
                 user = UserORM(
@@ -328,18 +320,18 @@ def clean_database_for_production():
                 user.actif = 1
         db.commit()
 
-        # Conserver uniquement les comptes de production autorisés ci-dessus.
+        # Supprimer tout ancien compte livreur ou compte non autorisé dans la table 'utilisateurs'
         del_count = db.query(UserORM).filter(~UserORM.username.in_(allowed_usernames)).delete(synchronize_session=False)
         db.commit()
         print(f"   ✓ {len(production_staff)} comptes staff opérationnels synchronisés.")
-        print(f"   ✓ {len(courier_users)} compte(s) mobile(s) livreur synchronisé(s).")
+        print("   ℹ️ Aucun compte de connexion créé pour les livreurs (les livreurs n'ont pas d'accès direct à l'application).")
         if del_count > 0:
-            print(f"   ✓ {del_count} comptes hors liste de production supprimés.")
+            print(f"   ✓ {del_count} comptes obsolètes / anciens comptes livreurs supprimés de la table utilisateurs.")
 
         # ---------------------------------------------------------------------
         # 4.B FLOTTE DES LIVREURS OPÉRATIONNELS (TABLE livreurs)
         # ---------------------------------------------------------------------
-        print(f"\n4.B Synchronisation de {len(production_couriers)} livreur opérationnel dans la flotte...")
+        print(f"\n4.B Synchronisation de {len(production_couriers)} livreurs de production dans la flotte (sans axe par défaut)...")
         for c_data in production_couriers:
             courier = db.query(CourierORM).filter(CourierORM.id == c_data["id"]).first()
             if not courier:
@@ -350,7 +342,7 @@ def clean_database_for_production():
                     type_vehicule=c_data["type_vehicule"],
                     caution_garantie=c_data["caution_garantie"],
                     capacite_max_colis=c_data["capacite_max_colis"],
-                    assigned_axis=c_data["assigned_axis"],
+                    assigned_axis=c_data["assigned_axis"],  # None: sans axe par défaut
                     actif=1,
                 )
                 db.add(courier)
@@ -360,12 +352,12 @@ def clean_database_for_production():
                 courier.type_vehicule = c_data["type_vehicule"]
                 courier.caution_garantie = c_data["caution_garantie"]
                 courier.capacite_max_colis = c_data["capacite_max_colis"]
-                courier.assigned_axis = c_data["assigned_axis"]
+                courier.assigned_axis = c_data["assigned_axis"]  # None: sans axe par défaut
                 courier.actif = 1
         db.commit()
-        db.execute(text("SELECT setval('livreurs_id_seq', 1, true);"))
+        db.execute(text("SELECT setval('livreurs_id_seq', (SELECT COALESCE(MAX(id), 1) FROM livreurs), true);"))
         db.commit()
-        print(f"   ✓ {len(production_couriers)} livreur opérationnel avec moto, caution et axe configurés.")
+        print(f"   ✓ {len(production_couriers)} livreurs de production enregistrés dans la table 'livreurs' (sans axe par défaut).")
 
         # ---------------------------------------------------------------------
         # 5. CONTRÔLE DES PARAMÈTRES D'ENTREPRISE ET MENTIONS LÉGALES
@@ -408,14 +400,14 @@ def clean_database_for_production():
         print(f" • Colis en base                 : {colis_count} (Vierge - 0 colis)")
         print(f" • Tournées actives              : {tour_count} (Vierge - 0 tournée)")
         print(f" • Dettes / Litiges              : 0 Ar")
-        print(f" • Flotte Livreurs               : {courier_count} (1 livreur opérationnel)")
+        print(f" • Flotte Livreurs               : {courier_count} livreurs de production (sans axe par défaut)")
         print(f" • Expéditeurs Référencés        : {vendor_count} (Créés à l'ingestion / CRM)")
-        print(f" • Comptes de connexion          : {user_count} (1 Super Admin, 1 Superviseur, 1 Réceptionniste, 1 Livreur)")
+        print(f" • Comptes de connexion          : {user_count} comptes staff Hub (aucun compte livreur)")
         print(f" • Axes logistiques              : {axis_count} (Urbains & Province)")
         print(f" • Zones & Tarifs référencés     : {zone_count}")
         print(f" • Gares & Partenaires Province  : {partner_count}")
         print("=======================================================================")
-        print("  🎉 BASE DE PRODUCTION PRÊTE AVEC AXES, AGENTS ET LIVREUR !           ")
+        print("  🎉 BASE DE PRODUCTION PRÊTE AVEC AXES, AGENTS ET 16 LIVREURS !       ")
         print("=======================================================================\n")
 
     except Exception as e:

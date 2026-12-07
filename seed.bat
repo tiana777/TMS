@@ -25,6 +25,8 @@ REM Definition du PYTHONPATH pour la resolution des modules backend
 set "PYTHONPATH=%CD%"
 
 REM 2. Execution directe si un argument est fourni
+if /i "%~1"=="prod" goto seed_prod
+if /i "%~1"=="production" goto seed_prod
 if /i "%~1"=="all" goto seed_all
 if /i "%~1"=="base" goto seed_base
 if /i "%~1"=="parcels" goto seed_parcels
@@ -33,19 +35,23 @@ if /i "%~1"=="siege" goto seed_siege
 :menu
 cls
 echo =======================================================================
-echo          TMS EXPRESS - INJECTION DES DONNEES DE TEST (SEED)
+echo     TMS EXPRESS - INJECTION ET SYNCHRONISATION DES DONNEES (SEED)
 echo =======================================================================
 echo.
 echo  Choisissez l'action a executer :
 echo.
-echo  [1] Jeu de test complet et realiste (RECOMMANDE)
-echo      - Vide les anciennes donnees operationnelles
-echo      - 37 colis reels multi-flux (COD, Province, Simple, SAV, B2B)
-echo      - 2 encaissements de test au siege (47 000 Ar)
-echo      - 4 livreurs de quai, 3 profils d'expediteurs reels, tournees du jour
+echo  [P] MODE PRODUCTION (RECOMMANDE EN PRODUCTION)
+echo      - Initialise et synchronise les 16 VRAIS LIVREURS dans la table livreurs
+echo      - Base propre : 0 colis, 0 tournee, 0 dette de test
+echo      - 9 axes urbains et gares province, personnel Hub operationnel
+echo.
+echo  [1] Jeu de test complet et realiste (DEVELOPPEMENT / TEST)
+echo      - Flotte des 16 vrais livreurs
+echo      - 37 colis de demonstration multi-flux (COD, Province, Simple, SAV, B2B)
+echo      - 2 encaissements de test au siege (47 000 Ar), tournees du jour
 echo.
 echo  [2] Donnees de reference de base (Master Data)
-echo      - Initialise les tables, utilisateurs Hub, axes officiels et zones
+echo      - Initialise les tables, 16 vrais livreurs, utilisateurs Hub, axes et zones
 echo.
 echo  [3] Historique des encaissements au siege (non destructif)
 echo      - Ajoute ou actualise 2 colis de test, sans supprimer les donnees
@@ -57,9 +63,10 @@ echo  [5] Quitter
 echo.
 echo =======================================================================
 set "CHOIX="
-set /p "CHOIX=Votre choix [1, 2, 3, 4 ou 5] (par defaut: 1) : "
+set /p "CHOIX=Votre choix [P, 1, 2, 3, 4 ou 5] (par defaut: P) : "
 
-if "%CHOIX%"=="" set "CHOIX=1"
+if "%CHOIX%"=="" set "CHOIX=P"
+if /i "%CHOIX%"=="P" goto seed_prod
 if "%CHOIX%"=="1" goto seed_all
 if "%CHOIX%"=="2" goto seed_base
 if "%CHOIX%"=="3" goto seed_siege
@@ -70,6 +77,15 @@ echo.
 echo [ATTENTION] Choix invalide. Veuillez reessayer.
 ping 127.0.0.1 -n 2 >nul
 goto menu
+
+:seed_prod
+echo.
+echo =======================================================================
+echo [LANCEMENT] Initialisation de la base de PRODUCTION (16 vrais livreurs)...
+echo =======================================================================
+set RECREATE_DB=0
+"%PYTHON_EXE%" "backend/app/infrastructure/database/clean_for_production.py"
+goto resultat
 
 :seed_all
 echo.

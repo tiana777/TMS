@@ -193,41 +193,66 @@ def seed_master_data():
             session.commit()
             print("Partners seeded.")
 
-        # 4. Seed initial Couriers (Mutualized pool: not assigned to axes directly, 30 parcels max)
-        if not session.query(CourierORM).first():
-            print("Seeding initial couriers...")
-            couriers = [
-                CourierORM(
-                    nom="Rakoto Jean (Livreur 01)",
-                    telephone="0341234567",
-                    type_vehicule="Scooter 110cc",
-                    caution_garantie=150000.0,
-                    capacite_max_colis=30,
-                    assigned_axis=None,
+        # 4. Flotte réelle des 16 livreurs de production (sans axe par défaut)
+        print("Synchronisation de la flotte des 16 vrais livreurs de production...")
+        production_couriers = [
+            {"id": 1, "nom": "ANDOMOTO", "telephone": "0343375637", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 2, "nom": "ELIEMOTO", "telephone": "0346807864", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 3, "nom": "JUVENCEMOTO", "telephone": "0388597465", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 4, "nom": "ANDRYVELO", "telephone": "0344076355", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 5, "nom": "TOKYVELO", "telephone": "0388432845", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 6, "nom": "JULIENVELO", "telephone": "0388240514", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 7, "nom": "SAFIDY 2,0VELO", "telephone": "0345122346", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 8, "nom": "ELOIVELO", "telephone": "0349385277", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 9, "nom": "JEAN PAVELO", "telephone": "0385578475", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 10, "nom": "ALEXVELO", "telephone": "0389407368", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 11, "nom": "SAFIDYMOTO", "telephone": "0349790943", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 15, "nom": "AINA", "telephone": "0332919675", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+        ]
+        for c_data in production_couriers:
+            courier = session.query(CourierORM).filter(CourierORM.id == c_data["id"]).first()
+            if not courier:
+                courier = CourierORM(
+                    id=c_data["id"],
+                    nom=c_data["nom"],
+                    telephone=c_data["telephone"],
+                    type_vehicule=c_data["type_vehicule"],
+                    caution_garantie=c_data["caution_garantie"],
+                    capacite_max_colis=c_data["capacite_max_colis"],
+                    assigned_axis=c_data["assigned_axis"],
                     actif=1,
-                ),
-                CourierORM(
-                    nom="Rabe Michel (Livreur 02)",
-                    telephone="0321122334",
-                    type_vehicule="Scooter 125cc",
-                    caution_garantie=150000.0,
-                    capacite_max_colis=30,
-                    assigned_axis=None,
-                    actif=1,
-                ),
-                CourierORM(
-                    nom="Randria Paul (Livreur / Navette)",
-                    telephone="0334455667",
-                    type_vehicule="Fourgonnette Navette Transit",
-                    caution_garantie=150000.0,
-                    capacite_max_colis=30,
-                    assigned_axis=None,
-                    actif=1,
-                ),
-            ]
-            session.add_all(couriers)
+                )
+                session.add(courier)
+            else:
+                courier.nom = c_data["nom"]
+                courier.telephone = c_data["telephone"]
+                courier.type_vehicule = c_data["type_vehicule"]
+                courier.caution_garantie = c_data["caution_garantie"]
+                courier.capacite_max_colis = c_data["capacite_max_colis"]
+                courier.assigned_axis = c_data["assigned_axis"]
+                courier.actif = 1
+        session.commit()
+
+        # Supprimer tout faux compte livreur de test ou id obsolète
+        session.query(CourierORM).filter(
+            (CourierORM.id > 16) | CourierORM.nom.ilike("%test%") | CourierORM.nom.ilike("%integration%")
+        ).delete(synchronize_session=False)
+        session.commit()
+
+        # Les livreurs n'ont aucun compte web dans la table utilisateurs
+        session.execute(text("DELETE FROM utilisateurs WHERE role = 'LIVREUR' OR username LIKE 'livreur%';"))
+        session.commit()
+
+        try:
+            session.execute(text("SELECT setval('livreurs_id_seq', (SELECT COALESCE(MAX(id), 1) FROM livreurs), true);"))
             session.commit()
-            print("Couriers seeded.")
+        except Exception:
+            pass
+        print(f"{len(production_couriers)} vrais livreurs de production synchronisés dans la table 'livreurs'.")
 
         # 5. Seed initial Expéditeurs / Donneurs d'Ordre (Cybermarchands, Particuliers, Entreprises)
         if not session.query(VendorORM).first():

@@ -77,8 +77,8 @@ def setup_clean_db_and_4_couriers():
             {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
             {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
             {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
-            {"id": 15, "nom": "AINA", "telephone": "0332919675 / 0344634483", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
-            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087 / 0341501054", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 15, "nom": "AINA", "telephone": "0332919675", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
+            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None, "actif": 1},
         ]
 
         for c_data in real_couriers_data:
@@ -89,55 +89,11 @@ def setup_clean_db_and_4_couriers():
         db.commit()
         print("16 vrais livreurs crees avec IDs 1 à 16.")
 
-        print("\n=== 3. CREATION / MISE A JOUR DES COMPTES DE CONNEXION LIVREURS ===")
-        courier_users_data = [
-            {
-                "username": "livreur1",
-                "email": "rakoto.jean@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Rakoto Jean (Livreur 01)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "actif": 1,
-            },
-            {
-                "username": "livreur2",
-                "email": "rabe.michel@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Rabe Michel (Livreur 02)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "actif": 1,
-            },
-            {
-                "username": "livreur3",
-                "email": "andry.nirina@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Andry Nirina (Livreur 03)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "actif": 1,
-            },
-            {
-                "username": "livreur4",
-                "email": "randria.paul@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Randria Paul (Livreur 04)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "actif": 1,
-            },
-        ]
-
-        for u_data in courier_users_data:
-            existing = db.query(UserORM).filter(UserORM.username == u_data["username"]).first()
-            if not existing:
-                u = UserORM(**u_data)
-                db.add(u)
-            else:
-                existing.nom_complet = u_data["nom_complet"]
-                existing.email = u_data["email"]
-                existing.role = u_data["role"]
-                existing.mot_de_passe_hash = u_data["mot_de_passe_hash"]
-                existing.actif = 1
+        print("\n=== 3. CONTROLE DES COMPTES DE CONNEXION (AUCUN COMPTE LIVREUR) ===")
+        # Les livreurs n'ont aucun compte de connexion web dans l'application
+        db.execute(text("DELETE FROM utilisateurs WHERE role = 'LIVREUR' OR username LIKE 'livreur%';"))
         db.commit()
-        print("Comptes de connexion livreurs configures (livreur1..livreur4 / livreur123).")
+        print("Table utilisateurs vérifiée : aucun compte livreur web conservé.")
 
         print("\n=== 4. CREATION DES TOURNEES DU JOUR POUR LES 4 LIVREURS ===")
         today_str = date.today().strftime("%Y-%m-%d")

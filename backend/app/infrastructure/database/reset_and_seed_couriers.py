@@ -21,86 +21,22 @@ from backend.app.infrastructure.persistence.models import (
 )
 
 BASE_COURIERS = [
-    {
-        "nom": "Rakoto Jean",
-        "telephone": "0341234501",
-        "type_vehicule": "Scooter 110cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_CENTRE_1",
-    },
-    {
-        "nom": "Rabe Michel",
-        "telephone": "0321234502",
-        "type_vehicule": "Moto 125cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_CENTRE_2",
-    },
-    {
-        "nom": "Randria Paul",
-        "telephone": "0331234503",
-        "type_vehicule": "Moto 125cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_ITAOSY",
-    },
-    {
-        "nom": "Razafindrakoto Hery",
-        "telephone": "0341234504",
-        "type_vehicule": "Scooter 110cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_AMPITATAFIKA",
-    },
-    {
-        "nom": "Andriantsitohaina Tojo",
-        "telephone": "0321234505",
-        "type_vehicule": "Moto 150cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_AMBOHIMANGAKELY",
-    },
-    {
-        "nom": "Rajaonarivelo Faly",
-        "telephone": "0331234506",
-        "type_vehicule": "Moto Trail 150cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_SABOTSY_NAMEHANA",
-    },
-    {
-        "nom": "Ramanantsoa Eric",
-        "telephone": "0341234507",
-        "type_vehicule": "Moto 125cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_IVATO",
-    },
-    {
-        "nom": "Rasolofo Nary",
-        "telephone": "0321234508",
-        "type_vehicule": "Moto Cross 150cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_IAVOLOHA",
-    },
-    {
-        "nom": "Rakotomalala Luc",
-        "telephone": "0331234509",
-        "type_vehicule": "Moto 125cc",
-        "caution_garantie": 150000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": "AXE_ALASORA",
-    },
-    {
-        "nom": "Andrianarivo Patrick",
-        "telephone": "0341234510",
-        "type_vehicule": "Navette Fourgonnette",
-        "caution_garantie": 300000.0,
-        "capacite_max_colis": 30,
-        "assigned_axis": None,
-    },
+    {"id": 1, "nom": "ANDOMOTO", "telephone": "0343375637", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+    {"id": 2, "nom": "ELIEMOTO", "telephone": "0346807864", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+    {"id": 3, "nom": "JUVENCEMOTO", "telephone": "0388597465", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+    {"id": 4, "nom": "ANDRYVELO", "telephone": "0344076355", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 5, "nom": "TOKYVELO", "telephone": "0388432845", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 6, "nom": "JULIENVELO", "telephone": "0388240514", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 7, "nom": "SAFIDY 2,0VELO", "telephone": "0345122346", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 8, "nom": "ELOIVELO", "telephone": "0349385277", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 9, "nom": "JEAN PAVELO", "telephone": "0385578475", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 10, "nom": "ALEXVELO", "telephone": "0389407368", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 11, "nom": "SAFIDYMOTO", "telephone": "0349790943", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+    {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 15, "nom": "AINA", "telephone": "0332919675", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+    {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
 ]
 
 
@@ -167,10 +103,11 @@ def clean_and_seed():
             conn.commit()
         print("Séquences réinitialisées à 1.")
 
-        print("\n=== 3. Création des 10 livreurs de base ===")
+        print(f"\n=== 3. Création des {len(BASE_COURIERS)} livreurs de production (sans axe par défaut) ===")
         new_couriers = []
         for c in BASE_COURIERS:
             courier = CourierORM(
+                id=c["id"],
                 nom=c["nom"],
                 telephone=c["telephone"],
                 type_vehicule=c["type_vehicule"],
@@ -186,7 +123,11 @@ def clean_and_seed():
         db.add_all(new_couriers)
         db.commit()
 
-        print(f"Création réussie de {len(new_couriers)} livreurs.")
+        with engine.connect() as conn:
+            conn.execute(text("SELECT setval('livreurs_id_seq', (SELECT COALESCE(MAX(id), 1) FROM livreurs), true);"))
+            conn.commit()
+
+        print(f"Création réussie de {len(new_couriers)} livreurs de production.")
         for c in db.query(CourierORM).order_by(CourierORM.id).all():
             print(f"  [ID {c.id}] {c.nom} - Tél: {c.telephone} - Véhicule: {c.type_vehicule} - Axe: {c.assigned_axis} - Capacité: {c.capacite_max_colis}")
 

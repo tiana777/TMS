@@ -325,18 +325,15 @@ class TestRESTandGraphQLAPI:
             assert res.status_code == 201
             created_ids.append(res.json()["id"])
 
-        # 2. Receptionist attempts to delete: MUST BE 403 FORBIDDEN
+        # 2. Receptionist deletes parcel 0 (succeeds because status is EN_DEPOT)
         del_attempt = client.delete(f"/api/v1/parcels/{created_ids[0]}", headers=recep_headers)
-        assert del_attempt.status_code == 403
+        assert del_attempt.status_code == 200
+        assert del_attempt.json()["success"] is True
 
-        bulk_attempt = client.post(
-            "/api/v1/parcels/bulk-delete",
-            json={"parcel_ids": created_ids},
-            headers=recep_headers,
-        )
-        assert bulk_attempt.status_code == 403
+        # Verify parcel 0 is deleted
+        assert client.get(f"/api/v1/parcels/{created_ids[0]}", headers=recep_headers).status_code == 404
 
-        # 3. Login as supervisor: delete 1 parcel succeeds
+        # 3. Login as supervisor: change parcel 1 status to ASSIGNE
         sup_login = client.post(
             "/api/v1/auth/login",
             json={"username": "directeur", "password": "directeur123"},
@@ -344,15 +341,34 @@ class TestRESTandGraphQLAPI:
         sup_token = sup_login.json()["access_token"]
         sup_headers = {"Authorization": f"Bearer {sup_token}"}
 
-        del_single = client.delete(f"/api/v1/parcels/{created_ids[0]}", headers=sup_headers)
+        client.patch(
+            f"/api/v1/parcels/{created_ids[1]}/status",
+            json={"status": "ASSIGNE", "courier_id": 1},
+            headers=sup_headers,
+        )
+
+        # Receptionist attempts to delete parcel 1 (must fail with 400 because not EN_DEPOT)
+        recep_del_assigned = client.delete(f"/api/v1/parcels/{created_ids[1]}", headers=recep_headers)
+        assert recep_del_assigned.status_code == 400
+
+        # Receptionist bulk-delete attempting to delete parcel 1 (must fail with 400)
+        bulk_attempt = client.post(
+            "/api/v1/parcels/bulk-delete",
+            json={"parcel_ids": [created_ids[1], created_ids[2]]},
+            headers=recep_headers,
+        )
+        assert bulk_attempt.status_code == 400
+
+        # Supervisor can delete parcel 1 even if ASSIGNE
+        del_single = client.delete(f"/api/v1/parcels/{created_ids[1]}", headers=sup_headers)
         assert del_single.status_code == 200
         assert del_single.json()["success"] is True
 
         # Verify parcel no longer exists
-        get_res = client.get(f"/api/v1/parcels/{created_ids[0]}", headers=sup_headers)
+        get_res = client.get(f"/api/v1/parcels/{created_ids[1]}", headers=sup_headers)
         assert get_res.status_code == 404
 
-        # 4. Login as super admin: bulk delete remaining 2 parcels succeeds
+        # 4. Login as super admin: bulk delete remaining parcel 2 succeeds
         admin_login = client.post(
             "/api/v1/auth/login",
             json={"username": "admin", "password": "admin123"},
@@ -362,16 +378,14 @@ class TestRESTandGraphQLAPI:
 
         bulk_del = client.post(
             "/api/v1/parcels/bulk-delete",
-            json={"parcel_ids": [created_ids[1], created_ids[2]]},
+            json={"parcel_ids": [created_ids[2]]},
             headers=admin_headers,
         )
         assert bulk_del.status_code == 200
-        assert bulk_del.json()["deleted_count"] == 2
-        assert created_ids[1] in bulk_del.json()["deleted_ids"]
+        assert bulk_del.json()["deleted_count"] == 1
         assert created_ids[2] in bulk_del.json()["deleted_ids"]
 
-        # Verify both are 404
-        assert client.get(f"/api/v1/parcels/{created_ids[1]}", headers=admin_headers).status_code == 404
+        # Verify is 404
         assert client.get(f"/api/v1/parcels/{created_ids[2]}", headers=admin_headers).status_code == 404
 
     def test_graphql_queries(self):

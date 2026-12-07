@@ -13,7 +13,7 @@ echo Ce script installe et configure l'application pour la mise en production :
 echo   1. Verification des prerequis systeme (Python 3.10+, Node.js, PostgreSQL)
 echo   2. Creation de l'environnement virtuel Python (backend\.venv)
 echo   3. Installation de toutes les dependances (packages Python et npm)
-echo   4. Initialisation et recreation propre de la base PostgreSQL (schema, 9 axes urbains, admin)
+echo   4. Initialisation et amorcage propre de la base PostgreSQL (schema, 9 axes urbains, 16 livreurs, comptes Hub)
 echo   5. Compilation de production optimisee du Frontend (Next.js)
 echo   6. Configuration du pare-feu et raccourci sur le Bureau
 echo.
@@ -112,6 +112,11 @@ echo.
 echo =======================================================================
 echo          INSTALLATION DE PRODUCTION TERMINEE AVEC SUCCES !
 echo =======================================================================
+echo.
+echo La base de donnees de production a ete initialisee proprement :
+echo   - 9 axes logistiques urbains et province
+echo   - 16 livreurs reels de production seedes sans axe par defaut
+echo   - Comptes d'acces Hub operationnels (les livreurs n'ont aucun compte web)
 echo.
 echo Prochaines etapes :
 echo   - Pour demarrer les serveurs : double-cliquez sur 'start.bat'

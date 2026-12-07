@@ -488,11 +488,16 @@ def print_completion(server_host):
    👉 Interface Utilisateur (Web) :  http://{server_host}:3000
    👉 Documentation API Backend   :  http://{server_host}:8000/docs
 
-   Comptes initiaux créés :
+   Comptes initiaux du Hub (Personnel d'exploitation) :
    -------------------------------------------------------------------
-   • Super Admin   : admin / admin123  (ou directeur / directeur123)
-   • Superviseur   : superviseur / super123
-   • Quai (Agents) : agent1 / agent123
+   • Super Admin   : admin / admin123, manoela / manoela123
+   • Superviseur   : superviseur / superviseur123
+   • Quai (Agents) : agent1 / agent123, jeanpierre, patrick, rivah
+
+   Flotte des livreurs de production :
+   -------------------------------------------------------------------
+   • 16 livreurs opérationnels enregistrés dans la table 'livreurs'
+     (sans axe par défaut, sans compte de connexion utilisateur web)
 
    Commandes utiles pour administrer :
    -------------------------------------------------------------------

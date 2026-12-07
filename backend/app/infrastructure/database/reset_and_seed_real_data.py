@@ -78,10 +78,15 @@ def run_reset_and_seed():
                 ALTER TABLE utilisateurs ADD CONSTRAINT utilisateurs_role_check 
                 CHECK (role IN ('RECEPTIONNISTE', 'SUPERVISEUR', 'SUPER_ADMIN', 'LIVREUR'));
             """))
+            db.execute(text("ALTER TABLE colis DROP CONSTRAINT IF EXISTS colis_type_flux_check;"))
+            db.execute(text("""
+                ALTER TABLE colis ADD CONSTRAINT colis_type_flux_check 
+                CHECK (type_flux IN ('COD', 'SIMPLE', 'RETOUR', 'PROVINCE', 'ENTREPRISE'));
+            """))
             db.commit()
         except Exception as e:
             db.rollback()
-            print(f"Notice contrainte role : {e}")
+            print(f"Notice contrainte role / type_flux : {e}")
 
         db.commit()
         print("-> Tables colis, tournées, encaissements et historiques vidées avec succès.")
@@ -195,39 +200,11 @@ def run_reset_and_seed():
                 "mot_de_passe_hash": hash_password("recep123"),
                 "assigned_flux": None,
             },
-            {
-                "username": "livreur1",
-                "email": "rakoto.jean@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Rakoto Jean (Livreur 01)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "assigned_flux": None,
-            },
-            {
-                "username": "livreur2",
-                "email": "rabe.michel@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Rabe Michel (Livreur 02)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "assigned_flux": None,
-            },
-            {
-                "username": "livreur3",
-                "email": "andry.nirina@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Andry Nirina (Livreur 03)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "assigned_flux": None,
-            },
-            {
-                "username": "livreur4",
-                "email": "randria.paul@tmsexpress.mg",
-                "role": "LIVREUR",
-                "nom_complet": "Randria Paul (Livreur 04)",
-                "mot_de_passe_hash": hash_password("livreur123"),
-                "assigned_flux": None,
-            },
         ]
+
+        # Supprimer tout compte utilisateur de type LIVREUR (les livreurs n'ont aucun compte web)
+        db.execute(text("DELETE FROM utilisateurs WHERE role = 'LIVREUR' OR username LIKE 'livreur%';"))
+        db.commit()
 
         for s in hub_staff:
             existing = db.query(UserORM).filter(UserORM.username == s["username"]).first()
@@ -240,65 +217,47 @@ def run_reset_and_seed():
                 existing.assigned_flux = s["assigned_flux"]
                 existing.actif = 1
         db.commit()
-        print("-> 8 profils du personnel Hub configurés.")
+        print(f"-> {len(hub_staff)} profils du personnel Hub configurés (aucun compte livreur dans utilisateurs).")
 
         # Récupérer les identifiants pour les affectations colis
         receptionists = {u.username: u for u in db.query(UserORM).filter(UserORM.role == "RECEPTIONNISTE").all()}
 
         # =====================================================================
-        # ÉTAPE 3 : FLOTTE DES 4 LIVREURS OPÉRATIONNELS DE QUAI
+        # ÉTAPE 3 : FLOTTE DES 16 VRAIS LIVREURS DE PRODUCTION
         # =====================================================================
-        print("\n--- 3. STANDARDISATION DES 4 COURSIERS OPÉRATIONNELS ---")
-        db.execute(text("DELETE FROM livreurs WHERE id > 4 OR nom LIKE '%Test%' OR nom LIKE '%Integration%';"))
-        db.commit()
-
-        official_couriers = [
-            {
-                "id": 1,
-                "nom": "Rakoto Jean (Livreur 01 - Moto)",
-                "telephone": "0341234567",
-                "type_vehicule": "Scooter 110cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": "AXE_AMPITATAFIKA",
-                "actif": 1,
-            },
-            {
-                "id": 2,
-                "nom": "Rabe Michel (Livreur 02 - Moto)",
-                "telephone": "0321122334",
-                "type_vehicule": "Scooter 125cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": "AXE_AMBOHIMANGAKELY",
-                "actif": 1,
-            },
-            {
-                "id": 3,
-                "nom": "Andry Nirina (Livreur 03 - Moto)",
-                "telephone": "0334455667",
-                "type_vehicule": "Moto Cross 150cc",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": "AXE_SABOTSY_NAMEHANA",
-                "actif": 1,
-            },
-            {
-                "id": 4,
-                "nom": "Randria Paul (Livreur 04 - Fourgonnette)",
-                "telephone": "0348899001",
-                "type_vehicule": "Fourgonnette Navette Transit",
-                "caution_garantie": 150000.0,
-                "capacite_max_colis": 30,
-                "assigned_axis": "AXE_IVATO",
-                "actif": 1,
-            },
+        print("\n--- 3. SYNCHRONISATION DES 16 VRAIS LIVREURS DE PRODUCTION ---")
+        production_couriers = [
+            {"id": 1, "nom": "ANDOMOTO", "telephone": "0343375637", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 2, "nom": "ELIEMOTO", "telephone": "0346807864", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 3, "nom": "JUVENCEMOTO", "telephone": "0388597465", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 4, "nom": "ANDRYVELO", "telephone": "0344076355", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 5, "nom": "TOKYVELO", "telephone": "0388432845", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 6, "nom": "JULIENVELO", "telephone": "0388240514", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 7, "nom": "SAFIDY 2,0VELO", "telephone": "0345122346", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 8, "nom": "ELOIVELO", "telephone": "0349385277", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 9, "nom": "JEAN PAVELO", "telephone": "0385578475", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 10, "nom": "ALEXVELO", "telephone": "0389407368", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 11, "nom": "SAFIDYMOTO", "telephone": "0349790943", "type_vehicule": "Scooter 110cc", "caution_garantie": 0.0, "capacite_max_colis": 30, "assigned_axis": None},
+            {"id": 12, "nom": "FITAHIANTSOAVELO", "telephone": "0387171829", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 13, "nom": "ZIDA", "telephone": "0386083182", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 14, "nom": "ROLLAND", "telephone": "0389368078", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 15, "nom": "AINA", "telephone": "0332919675", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
+            {"id": 16, "nom": "ELIE 2,0", "telephone": "0350519087", "type_vehicule": "Vélo Cargo", "caution_garantie": 0.0, "capacite_max_colis": 20, "assigned_axis": None},
         ]
 
-        for oc in official_couriers:
+        for oc in production_couriers:
             c = db.query(CourierORM).filter(CourierORM.id == oc["id"]).first()
             if not c:
-                db.add(CourierORM(**oc))
+                db.add(CourierORM(
+                    id=oc["id"],
+                    nom=oc["nom"],
+                    telephone=oc["telephone"],
+                    type_vehicule=oc["type_vehicule"],
+                    caution_garantie=oc["caution_garantie"],
+                    capacite_max_colis=oc["capacite_max_colis"],
+                    assigned_axis=oc["assigned_axis"],
+                    actif=1,
+                ))
             else:
                 c.nom = oc["nom"]
                 c.telephone = oc["telephone"]
@@ -308,12 +267,19 @@ def run_reset_and_seed():
                 c.assigned_axis = oc["assigned_axis"]
                 c.actif = 1
         db.commit()
+
+        # Nettoyage des anciens faux livreurs de test (id > 16 ou libellés de test)
+        db.query(CourierORM).filter(
+            (CourierORM.id > 16) | CourierORM.nom.ilike("%test%") | CourierORM.nom.ilike("%integration%")
+        ).delete(synchronize_session=False)
+        db.commit()
+
         try:
-            db.execute(text("SELECT setval('livreurs_id_seq', 4, true);"))
+            db.execute(text("SELECT setval('livreurs_id_seq', 16, true);"))
             db.commit()
         except Exception:
             pass
-        print("-> 4 coursiers officiels initialisés (IDs 1 à 4).")
+        print(f"-> {len(production_couriers)} vrais livreurs de production synchronisés dans la flotte.")
 
         # =====================================================================
         # ÉTAPE 4 : DONNEURS D'ORDRE (VENDEURS & CLIENTS ENTREPRISE)

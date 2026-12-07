@@ -44,6 +44,12 @@ class PhoneNumber:
         if not value or not isinstance(value, str):
             raise InvalidPhoneNumberException("Le numéro de téléphone est obligatoire.")
 
+        # Si plusieurs numéros sont séparés par un délimiteur ('/', ',', ';'), extraire le numéro principal
+        for sep in ("/", ",", ";"):
+            if sep in value:
+                value = value.split(sep)[0].strip()
+                break
+
         # Clean non-digit characters except leading plus if any
         cleaned = re.sub(r"[\s\.\-_/()]", "", value.strip())
 
