@@ -556,7 +556,7 @@ class CourierUseCases:
             if sensitive_fields_modified:
                 raise BusinessRuleViolationException(
                     "Le rôle SUPERVISEUR ne peut modifier que l'axe et la capacité maximale quotidienne. "
-                    "La modification des données contractuelles et financières est strictement réservée au SUPER_ADMIN."
+                    "La modification des données contractuelles et financières est strictement réservée à l'Admin et au Directeur."
                 )
 
         if dto.name is not None:
@@ -579,7 +579,7 @@ class CourierUseCases:
 
     def toggle_courier_active(self, courier_id: int, is_admin: bool) -> CourierResponseDTO:
         if not is_admin:
-            raise BusinessRuleViolationException("Seul le Super Admin (Direction) peut activer ou désactiver un livreur.")
+            raise BusinessRuleViolationException("Seuls l'Admin et le Directeur peuvent activer ou désactiver un livreur.")
         c = self.repo.get_by_id(courier_id)
         if not c:
             raise NotFoundException(f"Livreur introuvable (ID: {courier_id})")
@@ -599,7 +599,7 @@ class CourierUseCases:
 
     def delete_courier(self, courier_id: int, is_admin: bool) -> bool:
         if not is_admin:
-            raise BusinessRuleViolationException("Seul le Super Admin (Direction) peut archiver ou supprimer un livreur.")
+            raise BusinessRuleViolationException("Seuls l'Admin et le Directeur peuvent archiver un livreur.")
         c = self.repo.get_by_id(courier_id)
         if not c:
             raise NotFoundException(f"Livreur introuvable (ID: {courier_id})")

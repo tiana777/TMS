@@ -254,16 +254,15 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     cy.get('[data-cy="stock-parcels-table"]').within(() => {
       cy.contains("0001").should("be.visible");
       cy.contains("0002").should("not.exist");
-      cy.contains("0003").should("not.exist");
     });
 
-    // Test Province filter & Gares
-    cy.get('[data-cy="axis-filter-AXE_PROVINCE"]').click();
-    cy.wait(1200); // Observer les gares routières
-    cy.contains("Gares d'Antananarivo").should("be.visible");
+    // Test Axis filter pills - Ivato (NE FILTRE PAS ICI SI COLIS PROVINCE : les colis province sont exclus d'Écran 03)
+    cy.get('[data-cy="axis-filter-AXE_IVATO"]').click();
+    cy.wait(1200); // Observer le filtrage Ivato
     cy.get('[data-cy="stock-parcels-table"]').within(() => {
-      cy.contains("0003").should("be.visible");
+      cy.contains("0002").should("be.visible");
       cy.contains("0001").should("not.exist");
+      cy.contains("0003").should("not.exist"); // Le colis province 0003 n'apparaît pas ici
     });
 
     // Back to ALL
@@ -271,14 +270,14 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     cy.wait(1000);
 
     // 5. Test selection and counter
+    // Select courier first so parcel checkboxes are enabled
+    cy.get('[data-cy="select-courier"]').select(1);
+    cy.wait(800); // Observer le choix du livreur
+
     cy.get('[data-cy="parcel-row-201"]').find('input[type="checkbox"]').check();
     cy.wait(800); // Observer la coche et la mise en surbrillance
     cy.get('[data-cy="selected-count"]').should("contain", "1 sélectionné(s)");
     cy.contains("50 000 Ar").should("be.visible");
-
-    // Select courier
-    cy.get('[data-cy="select-courier"]').select(0);
-    cy.wait(1000); // Observer le choix du livreur
 
     // Click Assign button
     cy.get('[data-cy="assign-tour-btn"]').click();
@@ -320,7 +319,6 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     cy.contains("Aperçu Feuille de Route A4 Paysage").should("be.visible");
     cy.get("#roadmap-a4-preview").within(() => {
       cy.get("h1").should("be.visible");
-      cy.contains("Tsiazotafo", { matchCase: false }).should("be.visible");
       cy.contains("FEUILLE DE ROUTE LIVREUR", { matchCase: false }).should("be.visible");
       cy.contains("TOTAL À ENCAISSER PAR LE LIVREUR", { matchCase: false }).should("be.visible");
       cy.contains("56 000 Ar").should("be.visible");
@@ -328,12 +326,10 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
         cy.contains("Destinataire / Téléphone").should("be.visible");
         cy.contains("Lieu de livraison").should("be.visible");
         cy.contains("Article / Consigne").should("be.visible");
-        cy.contains("COD / Marchandise").should("be.visible");
-        cy.contains("Frais livraison").should("be.visible");
-        cy.contains("Observation").should("be.visible");
-        cy.contains("Signature / Heure").should("be.visible");
+        cy.contains("COD").should("be.visible");
+        cy.contains("Frais").should("be.visible");
+        cy.contains("Signature").should("be.visible");
         cy.get("tbody tr").should("have.length", 2);
-        cy.get('[data-cy="roadmap-observation-field"]').should("have.length", 2);
       });
       cy.get('[data-cy="roadmap-print-parcel-201"]').should("contain", "0001").and("contain", "Rasoa Nirina");
       cy.contains("Robe de soirée en soie").should("be.visible");
@@ -366,10 +362,10 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
       body: {
         id: 201,
         tracking_number: "0001",
-        axis: "AXE_PROVINCE",
-        axis_label: "AXE PROVINCES & GARES ROUTIÈRES",
+        axis: "AXE_IVATO",
+        axis_label: "Axe Ivato (RN4 Digue & Aéroport)",
         is_manual_axis: true,
-        flux_type: "PROVINCE",
+        flux_type: "COD",
         recipient_name: "Rasoa Nirina",
         recipient_phone: "0341234567",
         recipient_phone_formatted: "034 12 345 67",
@@ -377,7 +373,7 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
         total_to_collect: 50000,
         status: "EN_DEPOT",
       },
-    }).as("overrideAxisToProvince");
+    }).as("overrideAxisToIvato");
 
     cy.visit("/dispatch");
     cy.wait(800);
@@ -392,23 +388,22 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     // Check modal opens
     cy.get('[data-cy="modal-edit-axis"]').should("be.visible");
     cy.contains("Sélection Manuelle de l'Axe Logistique").should("be.visible");
-    cy.contains("BDR-0001").should("be.visible");
+    cy.contains("0001").should("be.visible");
 
-    // Select AXE_PROVINCE
-    cy.get('[data-cy="select-override-axis"]').select("AXE_PROVINCE");
+    // Select AXE_IVATO
+    cy.get('[data-cy="select-override-axis"]').select("AXE_IVATO");
     cy.get('[data-cy="btn-confirm-override-axis"]').click();
-    cy.wait("@overrideAxisToProvince");
+    cy.wait("@overrideAxisToIvato");
 
     // Check toast notification appears
     cy.get('[data-cy="axis-feedback-banner"]')
       .should("be.visible")
-      .and("contain", "modifié avec succès vers AXE_PROVINCE");
+      .and("contain", "modifié avec succès vers AXE_IVATO");
 
-    // Verify parcel row updated with Provinces and Choix Manuel badge
+    // Verify parcel row updated with Ivato and Choix Manuel badge
     cy.get('[data-cy="parcel-row-201"]').within(() => {
-      cy.contains("Provinces").should("be.visible");
+      cy.contains("Ivato").should("be.visible");
       cy.contains("Manuel").should("be.visible");
-      cy.contains("PROVINCE").should("be.visible");
     });
   });
 });

@@ -1264,6 +1264,42 @@ export async function createMasterZone(data: {
   return await res.json();
 }
 
+export async function updateMasterZone(
+  zoneId: number,
+  data: {
+    nom: string;
+    axe_code?: string;
+    axe_id?: number;
+    type?: "quartier" | "gare" | "cooperative";
+    tarif_livraison?: number;
+    destinations?: string;
+  }
+) {
+  const headers = getAuthHeaders();
+  const res = await fetch(`${getApiBaseUrl()}/master/zones/${zoneId}`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Erreur lors de la mise à jour de la gare/zone.");
+  }
+  return await res.json();
+}
+
+export async function deleteMasterZone(zoneId: number) {
+  const headers = getAuthHeaders();
+  const res = await fetch(`${getApiBaseUrl()}/master/zones/${zoneId}`, {
+    method: "DELETE",
+    headers,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Erreur lors de la suppression de la gare/zone.");
+  }
+}
+
 export async function addZoneToAxis(axisId: number, nom: string) {
   const headers = getAuthHeaders();
   const res = await fetch(`${getApiBaseUrl()}/master/axes/${axisId}/zones`, {
@@ -1379,7 +1415,7 @@ export async function fetchCompanySettings(): Promise<CompanySettings> {
     return {
       id: 1,
       app_name: process.env.NEXT_PUBLIC_APP_NAME || "TMS EXPRESS 5.0",
-      company_name: process.env.NEXT_PUBLIC_COMPANY_NAME || "TMS EXPRESS MADAGASCAR",
+      company_name: process.env.NEXT_PUBLIC_COMPANY_NAME || "VIT MAD",
       nif: process.env.NEXT_PUBLIC_COMPANY_NIF || "4001234567",
       stat: process.env.NEXT_PUBLIC_COMPANY_STAT || "52291 11 2021 0 10245",
       rcs: "RCS Antananarivo 2021 B 00123",

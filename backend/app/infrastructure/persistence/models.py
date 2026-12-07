@@ -25,7 +25,7 @@ class UserORM(Base):
     email = Column(String(100), unique=True, nullable=False, index=True)
     role = Column(
         String(30),
-        CheckConstraint("role IN ('RECEPTIONNISTE', 'SUPERVISEUR', 'SUPER_ADMIN', 'LIVREUR')"),
+        CheckConstraint("role IN ('RECEPTIONNISTE', 'SUPERVISEUR', 'SUPER_ADMIN', 'DIRECTEUR', 'LIVREUR')"),
         nullable=False,
     )
     nom_complet = Column(String(100), nullable=False)
@@ -406,7 +406,7 @@ class CompanySettingsORM(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     app_name = Column(String(100), default="TMS EXPRESS 5.0", nullable=False)
-    company_name = Column(String(150), default="TMS EXPRESS MADAGASCAR", nullable=False)
+    company_name = Column(String(150), default="VIT MAD", nullable=False)
     nif = Column(String(50), default="4001234567", nullable=False)
     stat = Column(String(50), default="52291 11 2021 0 10245", nullable=False)
     rcs = Column(String(100), default="RCS Antananarivo 2021 B 00123", nullable=True)

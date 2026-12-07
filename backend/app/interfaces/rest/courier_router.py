@@ -35,7 +35,7 @@ def list_couriers(
 def create_courier(
     dto: CreateCourierDTO,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "SUPERVISEUR"])),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "DIRECTEUR", "SUPERVISEUR"])),
 ):
     try:
         use_cases = CourierUseCases(db)
@@ -53,8 +53,9 @@ def update_courier_profile(
 ):
     try:
         use_cases = CourierUseCases(db)
+        is_admin_or_dir = current_user.role in ["SUPER_ADMIN", "DIRECTEUR"]
         return use_cases.update_courier_profile(
-            courier_id, dto, is_admin=(current_user.role == "SUPER_ADMIN")
+            courier_id, dto, is_admin=is_admin_or_dir
         )
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -64,11 +65,12 @@ def update_courier_profile(
 def toggle_courier_status(
     courier_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "SUPERVISEUR"])),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "DIRECTEUR", "SUPERVISEUR"])),
 ):
     try:
         use_cases = CourierUseCases(db)
-        return use_cases.toggle_courier_active(courier_id, is_admin=True)
+        is_admin_or_dir = current_user.role in ["SUPER_ADMIN", "DIRECTEUR"]
+        return use_cases.toggle_courier_active(courier_id, is_admin=is_admin_or_dir)
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -77,12 +79,16 @@ def toggle_courier_status(
 def delete_courier(
     courier_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN"])),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "DIRECTEUR"])),
 ):
+    """Archivage / mise en inactif d'un livreur (pas de suppression physique en base). Réservé à l'Admin et au Directeur."""
     try:
         use_cases = CourierUseCases(db)
         use_cases.delete_courier(courier_id, is_admin=True)
-        return {"success": True, "message": f"Livreur {courier_id} désactivé / archivé."}
+        return {
+            "success": True,
+            "message": f"Livreur #{courier_id} archivé (passé inactif). L'historique des tournées et livraisons est conservé.",
+        }
     except DomainException as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 

@@ -7,7 +7,7 @@ import { fetchCompanySettings, updateCompanySettings } from "@/lib/api";
 const DEFAULT_COMPANY: CompanySettings = {
   id: 1,
   app_name: process.env.NEXT_PUBLIC_APP_NAME || "TMS EXPRESS 5.0",
-  company_name: process.env.NEXT_PUBLIC_COMPANY_NAME || "TMS EXPRESS MADAGASCAR",
+  company_name: process.env.NEXT_PUBLIC_COMPANY_NAME || "VIT MAD",
   nif: process.env.NEXT_PUBLIC_COMPANY_NIF || "4001234567",
   stat: process.env.NEXT_PUBLIC_COMPANY_STAT || "52291 11 2021 0 10245",
   rcs: "RCS Antananarivo 2021 B 00123",

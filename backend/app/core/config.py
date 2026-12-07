@@ -29,7 +29,7 @@ class Settings(BaseModel):
     API_V1_STR: str = "/api/v1"
 
     # Entreprise / Identité légale par défaut (surchargeable via DB ou .env)
-    COMPANY_NAME: str = os.getenv("COMPANY_NAME", "RASOLONJATOVO TSIORY MANANTSOA TEDD (ARIA BOX)")
+    COMPANY_NAME: str = os.getenv("COMPANY_NAME", "VIT MAD")
     COMPANY_NIF: str = os.getenv("COMPANY_NIF", "6005585688")
     COMPANY_STAT: str = os.getenv("COMPANY_STAT", "47110112021004864")
     COMPANY_RCS: str = os.getenv("COMPANY_RCS", "RCS Antananarivo 2026")

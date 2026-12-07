@@ -19,6 +19,7 @@ import {
   Unlock,
   Edit2,
   Trash2,
+  Archive,
   RefreshCw,
   X,
   UserCheck,
@@ -115,15 +116,22 @@ export default function CouriersManagementPage() {
   // Form state for Capacity quick change
   const [targetCapacity, setTargetCapacity] = useState<number>(30);
 
-  const isAdmin = currentUserRole === "SUPER_ADMIN";
+  const isDirection = currentUserRole === "SUPER_ADMIN" || (currentUserRole as any) === "DIRECTEUR";
+  const isAdmin = isDirection;
   const isSuperviseur = currentUserRole === "SUPERVISEUR";
-  const canManageCourier = isAdmin || isSuperviseur;
+  const canManageCourier = isDirection || isSuperviseur;
 
   // Sync role from localStorage / HeaderUserRole events
   useEffect(() => {
     const syncRole = () => {
       const saved = localStorage.getItem("tms_user_role") as UserRole | null;
-      if (saved && (saved === "SUPERVISEUR" || saved === "SUPER_ADMIN" || saved === "RECEPTIONNISTE")) {
+      if (
+        saved &&
+        (saved === "SUPERVISEUR" ||
+          saved === "SUPER_ADMIN" ||
+          (saved as any) === "DIRECTEUR" ||
+          saved === "RECEPTIONNISTE")
+      ) {
         setCurrentUserRole(saved);
       }
     };
@@ -244,7 +252,7 @@ export default function CouriersManagementPage() {
     if (!isAdmin) {
       showNotification(
         "error",
-        "Privilège insuffisant : La modification du contrat (Caution, Téléphone officiel, Véhicule) est réservée au Super Admin."
+        "Privilège insuffisant : La modification du contrat (Caution, Téléphone officiel, Véhicule) est réservée à l'Admin et au Directeur."
       );
       return;
     }
@@ -256,7 +264,7 @@ export default function CouriersManagementPage() {
       security_deposit: courier.security_deposit,
       max_parcels: courier.max_parcels || 30,
       assigned_axis: courier.assigned_axis || "",
-      active: courier.active,
+      active: courier.active !== false,
     });
     setIsEditModalOpen(true);
   };
@@ -353,7 +361,7 @@ export default function CouriersManagementPage() {
     if (!canManageCourier) {
       showNotification(
         "error",
-        "Action refusée : Seule la Direction (Super Admin) peut activer ou désactiver un coursier."
+        "Action refusée : Seule la Direction (Admin ou Directeur) peut activer ou désactiver un coursier."
       );
       return;
     }
@@ -374,18 +382,23 @@ export default function CouriersManagementPage() {
     if (!isAdmin) {
       showNotification(
         "error",
-        "Action refusée : Seule la Direction (Super Admin) est autorisée à archiver un livreur."
+        "Action refusée : Seule la Direction (Admin ou Directeur) est autorisée à archiver un livreur."
       );
       return;
     }
 
-    if (!confirm(`Confirmez-vous l'archivage du livreur ${courier.name} (ID: #${courier.id}) ?`)) {
+    if (
+      !confirm(
+        `Confirmez-vous l'archivage du livreur ${courier.name} (ID: #${courier.id}) ?\n\n` +
+        `Remarque : Conformément aux règles de gestion, le livreur n'est PAS supprimé définitivement de la base mais marqué inactif afin de préserver l'historique financier et les livraisons passées.`
+      )
+    ) {
       return;
     }
 
     try {
       await deleteCourier(courier.id);
-      showNotification("success", `Livreur ${courier.name} archivé avec succès.`);
+      showNotification("success", `Livreur ${courier.name} archivé (passé inactif) avec succès.`);
       loadCouriers();
     } catch (err: any) {
       showNotification("error", err.message || "Erreur lors de l'archivage.");

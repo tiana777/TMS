@@ -1035,7 +1035,7 @@ export default function ImportPage() {
             className="px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none min-w-[240px] sm:min-w-[280px]"
           />
           <datalist id="import-sender-suggestions">
-            {vendors.map((v) => <option key={v.id} value={v.nom} />)}
+            {vendors.slice(0, 15).map((v) => <option key={v.id} value={v.nom} />)}
           </datalist>
           {isSenderSpecified && !isKnownSender && (
             <button

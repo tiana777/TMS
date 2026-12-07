@@ -504,6 +504,8 @@ export default function InboundPage() {
 
   // Registered Province Axes state for dynamic manual entry and autocomplete
   const [provinceAxes, setProvinceAxes] = useState<{ id?: number; code: string; libelle: string }[]>([]);
+  const [allAxes, setAllAxes] = useState<{ id?: number; code: string; libelle: string; type_axe?: string }[]>([]);
+  const [masterGares, setMasterGares] = useState<{ id: number; nom: string; type: string; axe_code?: string }[]>([]);
 
   // 7 Gares Routières et Coopératives Nationales officielles du Référentiel
   const DEFAULT_PARTNERS: Partner[] = [
@@ -547,10 +549,14 @@ export default function InboundPage() {
       // Sender fields remain strictly empty on first load (user request)
     });
     loadProvinceAxes();
+    fetchAxes().then((data) => {
+      if (Array.isArray(data)) setAllAxes(data);
+    }).catch(() => {});
     loadPartners();
     fetchMasterZones().then((zones) => {
       if (zones && Array.isArray(zones)) {
         syncMasterZones(zones);
+        setMasterGares(zones.filter((z: any) => z.type === "gare"));
       }
     }).catch(() => {});
   }, []);
@@ -1065,7 +1071,7 @@ export default function InboundPage() {
               </div>
 
               {/* Auto-Suggestion Floating Dropdown */}
-              {showSenderSuggestions && senderName.trim().length > 0 && (
+              {showSenderSuggestions && (
                 <div
                   data-testid="sender-suggestions-popup"
                   className="absolute left-0 top-full mt-1 min-w-full w-max max-w-[90vw] sm:max-w-[560px] bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-60 overflow-y-auto divide-y divide-slate-100 animate-in fade-in duration-100"
@@ -1076,7 +1082,7 @@ export default function InboundPage() {
                         <span>Expéditeurs existants ({matchingVendors.length})</span>
                         <span className="text-[9px] text-blue-600 font-semibold">Cliquer pour auto-compléter</span>
                       </div>
-                      {matchingVendors.map((v) => (
+                      {matchingVendors.slice(0, 15).map((v) => (
                         <button
                           key={v.id}
                           type="button"
@@ -1574,15 +1580,11 @@ export default function InboundPage() {
                         <option value="" disabled>-- Sélectionner la Gare --</option>
                         <optgroup label="🏢 Gares Routières (➔ Axes)">
                           <option value="AXE_PROVINCE">Axe Province / Gare à préciser</option>
-                          <option value="AXE_CENTRE_2">Gare Ambodivona ➔ Centre Ville 2</option>
-                          <option value="AXE_AMBOHIMANGAKELY">Gare Ampasapito ➔ Ambohimangakely</option>
-                          <option value="AXE_SABOTSY_NAMEHANA">Gare Andranobevava ➔ Sabotsy Namehana</option>
-                          <option value="AXE_AMPITATAFIKA">Gare Anosibe ➔ Ampitatafika</option>
-                          <option value="AXE_IAVOLOHA">Gare Fasan'ny Karana ➔ Iavoloha</option>
-                          <option value="AXE_CENTRE_1">Gare Behoririka ➔ Centre Ville 1</option>
-                          <option value="AXE_ITAOSY">Gare Andohatapenaka ➔ Itaosy</option>
-                          <option value="AXE_AMPITATAFIKA">Gare Anosizato ➔ Ampitatafika</option>
-                          <option value="AXE_ALASORA">Gare Amoronakona ➔ Alasora</option>
+                          {masterGares.map((g) => (
+                            <option key={g.id} value={g.axe_code || "AXE_PROVINCE"}>
+                              {g.nom}
+                            </option>
+                          ))}
                         </optgroup>
                         <option value="SWITCH_TO_URBAN">← Revenir aux livraisons urbaines</option>
                       </select>
@@ -1619,15 +1621,11 @@ export default function InboundPage() {
                         </optgroup>
                         <optgroup label="🏢 Gares Routières (➔ Axes)">
                           <option value="AXE_PROVINCE">Axe Province / Gare à préciser</option>
-                          <option value="AXE_CENTRE_2">Gare Ambodivona ➔ Centre Ville 2</option>
-                          <option value="AXE_AMBOHIMANGAKELY">Gare Ampasapito ➔ Ambohimangakely</option>
-                          <option value="AXE_SABOTSY_NAMEHANA">Gare Andranobevava ➔ Sabotsy Namehana</option>
-                          <option value="AXE_AMPITATAFIKA">Gare Anosibe ➔ Ampitatafika</option>
-                          <option value="AXE_IAVOLOHA">Gare Fasan'ny Karana ➔ Iavoloha</option>
-                          <option value="AXE_CENTRE_1">Gare Behoririka ➔ Centre Ville 1</option>
-                          <option value="AXE_ITAOSY">Gare Andohatapenaka ➔ Itaosy</option>
-                          <option value="AXE_AMPITATAFIKA">Gare Anosizato ➔ Ampitatafika</option>
-                          <option value="AXE_ALASORA">Gare Amoronakona ➔ Alasora</option>
+                          {masterGares.map((g) => (
+                            <option key={g.id} value={g.axe_code || "AXE_PROVINCE"}>
+                              {g.nom}
+                            </option>
+                          ))}
                         </optgroup>
                       </select>
                     )}
@@ -2403,21 +2401,18 @@ export default function InboundPage() {
                   onChange={(e) => setModalSelectedAxis(e.target.value as LogisticAxis)}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 >
-                  <optgroup label="📍 Réseau Urbain Réel (9 Axes de Livraison)">
-                    <option value="AXE_CENTRE_1">1. Axe Centre Ville 1 (Hyper-Centre & Analakely)</option>
-                    <option value="AXE_CENTRE_2">2. Axe Centre Ville 2 (Péri-Centre & Antanimena - Gare Ambodivona)</option>
-                    <option value="AXE_ITAOSY">3. Axe Itaosy (67Ha, Itaosy & Ouest - Gare Andohatapenaka)</option>
-                    <option value="AXE_AMPITATAFIKA">4. Axe Ampitatafika (Ampefiloha & Fenoarivo - Gares Anosibe/Anosizato)</option>
-                    <option value="AXE_AMBOHIMANGAKELY">5. Axe Ambohimangakely (Besarety & RN2 - Gare Ampasapito)</option>
-                    <option value="AXE_SABOTSY_NAMEHANA">6. Axe Sabotsy Namehana (Ankadikely & RN3 - Gare Andranobevava)</option>
-                    <option value="AXE_IVATO">7. Axe Ivato (RN4 Digue & Aéroport - Fret Ivato)</option>
-                    <option value="AXE_IAVOLOHA">8. Axe Iavoloha (RN7 Sud & Tanjombato - Gare Fasan'ny Karana)</option>
-                    <option value="AXE_ALASORA">9. Axe Alasora (Mandroseza & By-pass - Gare Amoronakona)</option>
+                  <optgroup label="📍 Réseau Urbain (Axes de Livraison)">
+                    {allAxes.map((ax) => (
+                      <option key={ax.code} value={ax.code}>
+                        {ax.libelle} ({ax.code})
+                      </option>
+                    ))}
                   </optgroup>
                 </select>
               </div>
 
-              {/* Tariff Selection according to CDC 5.3 */}
+              {/* Tariff Selection according to CDC 5.3 (Quartier urbain uniquement, pas de frais pour Gare/Coopérative) */}
+              {modalZoneType === "quartier" && (
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700 block">
                   Frais de livraison / acheminement jusqu'à la gare ou adresse (CDC 5.3) *
@@ -2464,6 +2459,7 @@ export default function InboundPage() {
                   </button>
                 </div>
               </div>
+              )}
 
               {modalError && (
                 <p className="text-xs font-semibold text-rose-600 bg-rose-50 p-2.5 rounded-xl border border-rose-200">

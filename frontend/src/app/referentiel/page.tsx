@@ -51,6 +51,10 @@ import {
   fetchAxes,
   fetchCouriers,
   fetchPartners,
+  fetchMasterZones,
+  createMasterZone,
+  updateMasterZone,
+  deleteMasterZone,
   fetchUsers,
   removeZoneFromAxis,
   toggleUserStatus,
@@ -64,6 +68,7 @@ export default function ReferentielPage() {
   const { company, saveCompany } = useCompany();
   const [axes, setAxes] = useState<AxisInfo[]>([]);
   const [partners, setPartners] = useState<Partner[]>([]);
+  const [gareZones, setGareZones] = useState<any[]>([]);
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -259,14 +264,19 @@ export default function ReferentielPage() {
   async function loadData() {
     setLoading(true);
     try {
-      const [axList, partList, courList, userList] = await Promise.all([
+      const [axList, courList, userList, zonesList] = await Promise.all([
         fetchAxes(),
-        fetchPartners(),
         fetchCouriers("ALL", true),
         fetchUsers(),
+        fetchMasterZones(),
       ]);
       setAxes(axList);
-      setPartners(partList);
+      setPartners([]);
+      setGareZones(
+        Array.isArray(zonesList)
+          ? zonesList.filter((z: any) => z.type === "gare" || z.type === "cooperative")
+          : []
+      );
       setCouriers(courList);
       setUsers(userList);
     } catch (e) {
@@ -659,28 +669,31 @@ export default function ReferentielPage() {
 
     setSubmitting(true);
     try {
+      const zoneType: "gare" | "cooperative" = partnerType === "GARE" ? "gare" : "cooperative";
+      const axeCode = partnerStation.trim().startsWith("AXE_") ? partnerStation.trim() : "AXE_CENTRE_2";
       const payload = {
         nom: partnerName.trim(),
-        type: partnerType,
-        contact: partnerContact.trim() || undefined,
-        gare_rattachement: partnerStation.trim() || undefined,
+        type: zoneType,
+        axe_code: axeCode,
+        tarif_livraison: 0,
+        destinations: partnerContact.trim() || undefined,
       };
 
       if (editingPartner) {
-        const updated = await updatePartner(editingPartner.id, payload);
-        setPartners((prev) =>
+        const updated = await updateMasterZone(editingPartner.id, payload);
+        setGareZones((prev) =>
           prev.map((item) => (item.id === editingPartner.id ? updated : item))
         );
         setFeedbackMessage({
           type: "success",
-          text: `Partenaire "${updated.nom}" mis à jour avec succès.`,
+          text: `Gare / Coopérative "${updated.nom}" mise à jour avec succès.`,
         });
       } else {
-        const created = await createPartner(payload);
-        setPartners((prev) => [...prev, created]);
+        const created = await createMasterZone(payload);
+        setGareZones((prev) => [...prev, created]);
         setFeedbackMessage({
           type: "success",
-          text: `Nouveau partenaire "${created.nom}" enregistré avec succès.`,
+          text: `Nouvelle Gare / Coopérative "${created.nom}" enregistrée avec succès.`,
         });
       }
 
@@ -767,11 +780,10 @@ export default function ReferentielPage() {
               10. Référentiel Logistique — Axes Urbains & Province
             </h1>
             <span
-              className={`px-2 py-0.5 text-[11px] font-semibold rounded border ${
-                canManage
+              className={`px-2 py-0.5 text-[11px] font-semibold rounded border ${canManage
                   ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                   : "bg-slate-100 text-slate-600 border-slate-200"
-              }`}
+                }`}
             >
               {canManage
                 ? currentUserRole === "SUPER_ADMIN"
@@ -846,11 +858,10 @@ export default function ReferentielPage() {
       {feedbackMessage && (
         <div
           data-cy="referentiel-feedback-banner"
-          className={`p-3 rounded-xl flex items-center justify-between text-xs font-medium border shadow-xs ${
-            feedbackMessage.type === "success"
+          className={`p-3 rounded-xl flex items-center justify-between text-xs font-medium border shadow-xs ${feedbackMessage.type === "success"
               ? "bg-emerald-50 text-emerald-800 border-emerald-200"
               : "bg-rose-50 text-rose-800 border-rose-200"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -870,11 +881,10 @@ export default function ReferentielPage() {
         <button
           onClick={() => setActiveTab("AXES")}
           data-cy="tab-axes"
-          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "AXES"
+          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${activeTab === "AXES"
               ? "bg-white text-blue-700 shadow-xs border border-slate-200/60"
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
+            }`}
         >
           <Compass className="w-3.5 h-3.5 text-blue-600" />
           <span>Corridors Logistiques & Quartiers</span>
@@ -886,11 +896,10 @@ export default function ReferentielPage() {
         <button
           onClick={() => setActiveTab("PARTNERS")}
           data-cy="tab-partners"
-          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "PARTNERS"
+          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${activeTab === "PARTNERS"
               ? "bg-white text-purple-700 shadow-xs border border-slate-200/60"
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
+            }`}
         >
           <Bus className="w-3.5 h-3.5 text-purple-600" />
           <span>Gares Routières & Coopératives</span>
@@ -902,11 +911,10 @@ export default function ReferentielPage() {
         <button
           onClick={() => setActiveTab("COURIERS")}
           data-cy="tab-couriers"
-          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "COURIERS"
+          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${activeTab === "COURIERS"
               ? "bg-white text-emerald-700 shadow-xs border border-slate-200/60"
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
+            }`}
         >
           <Truck className="w-3.5 h-3.5 text-emerald-600" />
           <span>Livreurs & Affectation des Axes</span>
@@ -918,11 +926,10 @@ export default function ReferentielPage() {
         <button
           onClick={() => setActiveTab("USERS")}
           data-cy="tab-users"
-          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "USERS"
+          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${activeTab === "USERS"
               ? "bg-white text-indigo-700 shadow-xs border border-slate-200/60"
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
+            }`}
         >
           <Users className="w-3.5 h-3.5 text-indigo-600" />
           <span>Comptes & Utilisateurs</span>
@@ -934,11 +941,10 @@ export default function ReferentielPage() {
         <button
           onClick={() => setActiveTab("COMPANY")}
           data-cy="tab-company"
-          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-            activeTab === "COMPANY"
+          className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${activeTab === "COMPANY"
               ? "bg-white text-amber-700 shadow-xs border border-slate-200/60"
               : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-          }`}
+            }`}
         >
           <Building2 className="w-3.5 h-3.5 text-amber-600" />
           <span>Identité Entreprise & Facturation</span>
@@ -974,8 +980,8 @@ export default function ReferentielPage() {
             <div className="bg-white border border-slate-200 border-l-4 border-l-purple-500 p-3 rounded-xl shadow-xs">
               <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Expéditions Province</p>
               <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-base sm:text-lg font-bold text-purple-700 tabular-nums">{totalProvinceCount}</span>
-                <span className="text-[11px] text-slate-400">Gares routières</span>
+                <span className="text-base sm:text-lg font-bold text-purple-700 tabular-nums">{gareZones.length}</span>
+                <span className="text-[11px] text-slate-400">Gares & Coopératives</span>
               </div>
             </div>
 
@@ -988,49 +994,8 @@ export default function ReferentielPage() {
             </div>
           </div>
 
-          {/* Filters Bar: Category Pill Filters & Search */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                onClick={() => setAxisFilter("ALL")}
-                data-cy="filter-axis-all"
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition border ${
-                  axisFilter === "ALL"
-                    ? "bg-slate-800 text-white border-slate-800 shadow-xs font-semibold"
-                    : "bg-white hover:bg-slate-50 text-slate-700 border-slate-200"
-                }`}
-              >
-                Tous ({axes.length})
-              </button>
-              <button
-                onClick={() => setAxisFilter("URBAIN")}
-                data-cy="filter-axis-urbain"
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 border ${
-                  axisFilter === "URBAIN"
-                    ? "bg-blue-600 text-white border-blue-600 shadow-xs font-semibold"
-                    : "bg-white hover:bg-blue-50 text-slate-700 border-slate-200"
-                }`}
-              >
-                <span>🛵 1. Ville / Urbain</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-blue-100 text-blue-800">
-                  {totalUrbanCount}
-                </span>
-              </button>
-              <button
-                onClick={() => setAxisFilter("PROVINCE")}
-                data-cy="filter-axis-province"
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition flex items-center gap-1.5 border ${
-                  axisFilter === "PROVINCE"
-                    ? "bg-purple-600 text-white border-purple-600 shadow-xs font-semibold"
-                    : "bg-white hover:bg-purple-50 text-slate-700 border-slate-200"
-                }`}
-              >
-                <span>🚌 2. Province / Gares</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-100 text-purple-800">
-                  {totalProvinceCount}
-                </span>
-              </button>
-            </div>
+          {/* Filters Bar: Search */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
 
             <div className="relative w-full sm:w-72">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -1061,11 +1026,10 @@ export default function ReferentielPage() {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`px-2 py-0.5 text-[10px] font-semibold uppercase rounded border ${
-                            isProvince
+                          className={`px-2 py-0.5 text-[10px] font-semibold uppercase rounded border ${isProvince
                               ? "bg-purple-50 text-purple-700 border-purple-200"
                               : "bg-blue-50 text-blue-700 border-blue-200"
-                          }`}
+                            }`}
                         >
                           {isProvince ? "🚌 Province" : "🛵 Urbain"}
                         </span>
@@ -1097,15 +1061,14 @@ export default function ReferentielPage() {
                                   ? `${zDetail.nom} • Destinations : ${zDetail.destinations} (${zDetail.tarif_livraison || 3000} Ar)`
                                   : `${zDetail.nom} (${zDetail.tarif_livraison || 3000} Ar)`
                               }
-                              className={`px-1.5 py-0.5 text-[10px] rounded border transition inline-flex items-center gap-1 ${
-                                isGare
+                              className={`px-1.5 py-0.5 text-[10px] rounded border transition inline-flex items-center gap-1 ${isGare
                                   ? "bg-purple-100/80 text-purple-900 border-purple-300 font-bold shadow-2xs"
                                   : isCoop
-                                  ? "bg-amber-100/80 text-amber-900 border-amber-300 font-bold shadow-2xs"
-                                  : isProvince
-                                  ? "bg-purple-50/70 text-purple-700 border-purple-200/70 font-medium"
-                                  : "bg-blue-50/70 text-blue-700 border-blue-200/70 font-medium"
-                              }`}
+                                    ? "bg-amber-100/80 text-amber-900 border-amber-300 font-bold shadow-2xs"
+                                    : isProvince
+                                      ? "bg-purple-50/70 text-purple-700 border-purple-200/70 font-medium"
+                                      : "bg-blue-50/70 text-blue-700 border-blue-200/70 font-medium"
+                                }`}
                             >
                               {isGare && <span className="text-[10px]">🚌</span>}
                               {isCoop && <span className="text-[10px]">🤝</span>}
@@ -1117,11 +1080,10 @@ export default function ReferentielPage() {
                         axe.zones.map((zone, zIdx) => (
                           <span
                             key={zIdx}
-                            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border ${
-                              isProvince
+                            className={`px-1.5 py-0.5 text-[10px] font-medium rounded border ${isProvince
                                 ? "bg-purple-50/70 text-purple-700 border-purple-200/70"
                                 : "bg-blue-50/70 text-blue-700 border-blue-200/70"
-                            }`}
+                              }`}
                           >
                             {zone}
                           </span>
@@ -1192,7 +1154,7 @@ export default function ReferentielPage() {
           <div className="p-3 border-b border-slate-100 flex items-center justify-between">
             <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <Bus className="w-4 h-4 text-purple-600" />
-              Gares Routières d'Antananarivo & Coopératives Nationales ({filteredPartners.length})
+              Gares Routières d'Antananarivo & Coopératives Nationales ({gareZones.length})
             </h2>
             {canManage && (
               <button
@@ -1211,39 +1173,37 @@ export default function ReferentielPage() {
             <table className="w-full text-left text-xs" data-cy="partners-table">
               <thead className="bg-slate-50 text-slate-600 font-semibold uppercase tracking-wider border-b border-slate-200 text-[11px]">
                 <tr>
-                  <th className="py-2.5 px-3">Nom Partenaire</th>
+                  <th className="py-2.5 px-3">Nom Gare / Coopérative</th>
                   <th className="py-2.5 px-3">Type</th>
-                  <th className="py-2.5 px-3">Gare de Rattachement</th>
-                  <th className="py-2.5 px-3">Contact Guichet</th>
+                  <th className="py-2.5 px-3">Axe de Rattachement</th>
+                  <th className="py-2.5 px-3">Destinations / Mots-clés</th>
                   <th className="py-2.5 px-3 text-center">Statut</th>
                   <th className="py-2.5 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredPartners.map((p) => {
-                  let badgeType = "bg-blue-50 text-blue-700 border-blue-200";
-                  if (p.type === "GARE") {
-                    badgeType = "bg-purple-50 text-purple-700 border-purple-200 font-bold";
-                  } else if (p.type === "CONFRERE") {
-                    badgeType = "bg-amber-50 text-amber-700 border-amber-200";
-                  }
+                {gareZones.map((z) => {
+                  const isGare = z.type === "gare";
+                  const badgeType = isGare
+                    ? "bg-purple-50 text-purple-700 border-purple-200 font-bold"
+                    : "bg-amber-50 text-amber-700 border-amber-200 font-bold";
 
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50/70 transition">
+                    <tr key={z.id} className="hover:bg-slate-50/70 transition">
                       <td className="py-2.5 px-3 font-semibold text-slate-900 flex items-center gap-2">
                         <Bus className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                        <span>{p.nom}</span>
+                        <span>{z.nom}</span>
                       </td>
                       <td className="py-2.5 px-3">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${badgeType}`}>
-                          {p.type}
+                          {z.type?.toUpperCase()}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-600">
-                        {p.gare_rattachement || "—"}
+                      <td className="py-2.5 px-3 text-slate-600 font-mono text-[11px]">
+                        {z.axe_code || "—"}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600">
-                        {p.contact || "Standard"}
+                      <td className="py-2.5 px-3 text-slate-600 text-[11px] max-w-[260px] truncate" title={z.destinations || ""}>
+                        {z.destinations || "—"}
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
@@ -1255,19 +1215,28 @@ export default function ReferentielPage() {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
-                            onClick={() => handleOpenEditPartner(p)}
-                            data-cy={`btn-edit-partner-${p.id}`}
+                            onClick={() => {
+                              setEditingPartner({ id: z.id, nom: z.nom, type: isGare ? "GARE" : "COOPERATIVE", gare_rattachement: z.axe_code || "AXE_CENTRE_2", contact: String(z.tarif_livraison || 3000) } as any);
+                              setPartnerName(z.nom);
+                              setPartnerType(isGare ? "GARE" : "COOPERATIVE");
+                              setPartnerStation(z.axe_code || "AXE_CENTRE_2");
+                              setPartnerContact(z.destinations || "");
+                              setIsAddPartnerModalOpen(true);
+                            }}
                             className="p-1 text-slate-500 hover:text-purple-700 hover:bg-purple-50 rounded transition cursor-pointer"
-                            title="Modifier ce partenaire"
+                            title="Modifier cette gare / coopérative"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDeletingPartner(p)}
-                            data-cy={`btn-delete-partner-${p.id}`}
+                            onClick={async () => {
+                              if (!confirm(`Supprimer "${z.nom}" ?`)) return;
+                              await deleteMasterZone(z.id);
+                              setGareZones((prev) => prev.filter((item) => item.id !== z.id));
+                            }}
                             className="p-1 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded transition cursor-pointer"
-                            title="Supprimer ce partenaire"
+                            title="Supprimer cette gare / coopérative"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1349,11 +1318,10 @@ export default function ReferentielPage() {
                         value={c.assigned_axis || "NONE"}
                         disabled={!canManage}
                         onChange={(e) => handleCourierAxisChange(c.id, e.target.value)}
-                        className={`text-xs font-semibold px-2.5 py-1 rounded-lg border outline-none ${
-                          c.assigned_axis
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-lg border outline-none ${c.assigned_axis
                             ? "bg-blue-50 border-blue-200 text-blue-800"
                             : "bg-slate-50 border-slate-200 text-slate-500"
-                        }`}
+                          }`}
                       >
                         <option value="NONE">-- Non assigné (Tous les axes) --</option>
                         {axes.map((a) => (
@@ -1365,9 +1333,8 @@ export default function ReferentielPage() {
                     </td>
                     <td className="py-2.5 px-3">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
-                          c.active ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
-                        }`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${c.active ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                          }`}
                       >
                         {c.active ? "Actif" : "Inactif"}
                       </span>
@@ -1526,10 +1493,10 @@ export default function ReferentielPage() {
                         u.role === "SUPER_ADMIN"
                           ? { label: "Super Admin", color: "bg-purple-50 text-purple-700 border-purple-200" }
                           : u.role === "SUPERVISEUR"
-                          ? { label: "Superviseur", color: "bg-blue-50 text-blue-700 border-blue-200" }
-                          : u.role === "RECEPTIONNISTE"
-                          ? { label: "Réceptionniste", color: "bg-emerald-50 text-emerald-700 border-emerald-200" }
-                          : { label: "Livreur", color: "bg-amber-50 text-amber-700 border-amber-200" };
+                            ? { label: "Superviseur", color: "bg-blue-50 text-blue-700 border-blue-200" }
+                            : u.role === "RECEPTIONNISTE"
+                              ? { label: "Réceptionniste", color: "bg-emerald-50 text-emerald-700 border-emerald-200" }
+                              : { label: "Livreur", color: "bg-amber-50 text-amber-700 border-amber-200" };
 
                       return (
                         <tr
@@ -1567,9 +1534,8 @@ export default function ReferentielPage() {
                           </td>
                           <td className="py-2.5 px-3">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
-                                u.actif ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
-                              }`}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${u.actif ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+                                }`}
                             >
                               {u.actif ? "Actif" : "Désactivé"}
                             </span>
@@ -1591,11 +1557,10 @@ export default function ReferentielPage() {
                                   type="button"
                                   onClick={() => handleToggleUser(u)}
                                   data-cy={`btn-toggle-user-${u.id}`}
-                                  className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition ${
-                                    u.actif
+                                  className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition ${u.actif
                                       ? "text-rose-600 border-rose-200 hover:bg-rose-50"
                                       : "text-emerald-600 border-emerald-200 hover:bg-emerald-50"
-                                  }`}
+                                    }`}
                                   title={u.actif ? "Désactiver ce compte" : "Activer ce compte"}
                                 >
                                   {u.actif ? "Désactiver" : "Activer"}
@@ -2052,11 +2017,10 @@ export default function ReferentielPage() {
                       }
                     }}
                     data-cy="select-type-urbain"
-                    className={`py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
-                      axisType === "URBAIN"
+                    className={`py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${axisType === "URBAIN"
                         ? "bg-blue-600 text-white border-blue-600 shadow-xs"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                    }`}
+                      }`}
                   >
                     <span>🛵 1. Ville / Urbain</span>
                   </button>
@@ -2069,11 +2033,10 @@ export default function ReferentielPage() {
                       }
                     }}
                     data-cy="select-type-province"
-                    className={`py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
-                      axisType === "PROVINCE"
+                    className={`py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition ${axisType === "PROVINCE"
                         ? "bg-purple-600 text-white border-purple-600 shadow-xs"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
-                    }`}
+                      }`}
                   >
                     <span>🚌 2. Province / Gares</span>
                   </button>
@@ -2347,13 +2310,12 @@ export default function ReferentielPage() {
                     return (
                       <span
                         key={zIdx}
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border shadow-xs ${
-                          detail?.type === "gare"
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium border shadow-xs ${detail?.type === "gare"
                             ? "bg-purple-100 text-purple-900 border-purple-300 font-bold"
                             : detail?.type === "cooperative"
-                            ? "bg-amber-100 text-amber-900 border-amber-300 font-bold"
-                            : "bg-white text-slate-800 border-slate-200"
-                        }`}
+                              ? "bg-amber-100 text-amber-900 border-amber-300 font-bold"
+                              : "bg-white text-slate-800 border-slate-200"
+                          }`}
                       >
                         {detail?.type === "gare" && <span>🚌</span>}
                         {detail?.type === "cooperative" && <span>🤝</span>}
@@ -2488,72 +2450,29 @@ export default function ReferentielPage() {
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-slate-700 font-semibold uppercase tracking-wider text-[11px]">
-                    Gare de Rattachement (Saisie Libre ou Sélection) :
-                  </label>
-                  {partnerType === "GARE" && (
-                    <button
-                      type="button"
-                      onClick={() => setPartnerStation(partnerName.trim() || "Gare Routière")}
-                      className="text-[10px] text-purple-600 hover:text-purple-800 underline font-semibold cursor-pointer"
-                    >
-                      Même nom que la gare
-                    </button>
-                  )}
-                </div>
-                <input
-                  type="text"
-                  list="partner-station-suggestions-datalist"
-                  placeholder="Tapez librement ou cliquez sur une suggestion..."
+                <label className="block text-slate-700 font-semibold mb-1 uppercase tracking-wider text-[11px]">
+                  Axe de Rattachement : *
+                </label>
+                <select
                   value={partnerStation}
                   onChange={(e) => setPartnerStation(e.target.value)}
-                  className="w-full text-xs font-semibold border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-purple-500 bg-white"
-                />
-                <datalist id="partner-station-suggestions-datalist">
-                  <option value="Ambodivona">Ambodivona (RN2 Est - Tamatave)</option>
-                  <option value="Fasan'ny Karana">Fasan'ny Karana (RN7 Sud - Fianar / Tuléar)</option>
-                  <option value="Andohatapenaka">Andohatapenaka Maki (RN4 Ouest / RN6 Nord)</option>
-                  <option value="Aranta">Aranta (Majunga)</option>
-                  <option value="Toamasina">Toamasina (Tamatave)</option>
-                  <option value="Antsirabe">Antsirabe</option>
-                  <option value="Fianarantsoa">Fianarantsoa</option>
-                  <option value="Moramanga">Moramanga</option>
-                  <option value="Siège Central">Siège Central (Dépôt direct)</option>
-                </datalist>
-
-                {/* Suggestions rapides en 1 clic */}
-                <div className="flex items-center gap-1.5 flex-wrap pt-1.5">
-                  <span className="text-[10px] text-slate-400 font-medium">Suggestions :</span>
-                  {[
-                    { label: "Ambodivona", val: "Ambodivona" },
-                    { label: "Fasan'ny Karana", val: "Fasan'ny Karana" },
-                    { label: "Andohatapenaka", val: "Andohatapenaka" },
-                    { label: "Siège Central", val: "Siège Central" },
-                  ].map((sug) => (
-                    <button
-                      key={sug.val}
-                      type="button"
-                      onClick={() => setPartnerStation(sug.val)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition cursor-pointer ${
-                        partnerStation.toLowerCase().includes(sug.val.toLowerCase())
-                          ? "bg-purple-600 text-white border-purple-600 shadow-2xs"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-purple-50 hover:text-purple-700 hover:border-purple-200"
-                      }`}
-                    >
-                      🏢 {sug.label}
-                    </button>
+                  className="w-full text-xs font-semibold border border-slate-300 rounded-lg px-3 py-2 outline-none bg-white cursor-pointer"
+                >
+                  {axes.map((ax) => (
+                    <option key={ax.code} value={ax.code}>
+                      {ax.libelle} ({ax.code})
+                    </option>
                   ))}
-                </div>
+                </select>
               </div>
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1 uppercase tracking-wider text-[11px]">
-                  Contact Guichet / Téléphone :
+                  Destinations / Mots-clés Province (séparés par virgule) :
                 </label>
-                <input
-                  type="text"
-                  placeholder="ex: 034 11 222 33 / Guichet 12"
+                <textarea
+                  rows={2}
+                  placeholder="ex: toamasina, tamatave, moramanga, brickaville..."
                   value={partnerContact}
                   onChange={(e) => setPartnerContact(e.target.value)}
                   className="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-purple-500 bg-white"
@@ -2579,8 +2498,8 @@ export default function ReferentielPage() {
                   {submitting
                     ? "Enregistrement..."
                     : editingPartner
-                    ? "Mettre à jour le Partenaire"
-                    : "Enregistrer le Partenaire"}
+                      ? "Mettre à jour le Partenaire"
+                      : "Enregistrer le Partenaire"}
                 </button>
               </div>
             </form>

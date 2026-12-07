@@ -209,7 +209,7 @@ describe("Dispatching - Séparation Ville vs Province & Capacité Paramétrable 
     // Vérifier les filtres par gare
     cy.get('[data-cy="gare-filter-ALL"]').should("be.visible");
     cy.get('[data-cy="gare-filter-Ambodivona"]').should("be.visible");
-    cy.get('[data-cy="gare-filter-Fasan\'ny Karana"]').should("be.visible");
+    cy.get('[data-cy="gare-filter-Andohatapenaka"]').should("be.visible");
 
     // Vérifier le tableau Province
     cy.get('[data-cy="stock-parcels-table"]').within(() => {

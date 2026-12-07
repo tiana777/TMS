@@ -225,11 +225,13 @@ def create_or_update_zone(
         if data.destinations is not None:
             zone.destinations = data.destinations.strip()
     else:
+        zone_type = data.type.lower() if data.type else "quartier"
+        default_tarif = 0 if zone_type in ("gare", "cooperative") else 3000
         zone = ZoneORM(
             nom=clean_nom,
             axe_id=axis.id,
-            type=data.type.lower() if data.type else "quartier",
-            tarif_livraison=data.tarif_livraison or 3000,
+            type=zone_type,
+            tarif_livraison=data.tarif_livraison if data.tarif_livraison is not None else default_tarif,
             quartier_parent_id=data.quartier_parent_id,
             destinations=data.destinations.strip() if data.destinations else None,
         )
@@ -238,6 +240,53 @@ def create_or_update_zone(
     db.commit()
     db.refresh(zone)
     return _build_zone_dto(zone, axis)
+
+
+@router.put("/zones/{zone_id}", response_model=ZoneDetailDTO)
+def update_zone(
+    zone_id: int,
+    data: CreateZoneInputDTO,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
+    zone = db.query(ZoneORM).filter(ZoneORM.id == zone_id).first()
+    if not zone:
+        raise HTTPException(status_code=404, detail="Zone introuvable.")
+    clean_nom = data.nom.strip()
+    if not clean_nom:
+        raise HTTPException(status_code=400, detail="Le nom est requis.")
+    axis = None
+    if data.axe_id:
+        axis = db.query(AxisORM).filter(AxisORM.id == data.axe_id, AxisORM.actif == 1).first()
+    elif data.axe_code:
+        axis = db.query(AxisORM).filter(AxisORM.code == data.axe_code.upper().strip(), AxisORM.actif == 1).first()
+    if not axis:
+        raise HTTPException(status_code=400, detail="Axe valide requis.")
+    zone.nom = clean_nom
+    zone.axe_id = axis.id
+    if data.type:
+        zone.type = data.type.lower()
+    if data.tarif_livraison is not None:
+        zone.tarif_livraison = data.tarif_livraison
+    if data.destinations is not None:
+        zone.destinations = data.destinations.strip() or None
+    db.commit()
+    db.refresh(zone)
+    return _build_zone_dto(zone, axis)
+
+
+@router.delete("/zones/{zone_id}", status_code=204)
+def delete_zone(
+    zone_id: int,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
+):
+    zone = db.query(ZoneORM).filter(ZoneORM.id == zone_id).first()
+    if not zone:
+        raise HTTPException(status_code=404, detail="Zone introuvable.")
+    db.delete(zone)
+    db.commit()
+    return None
 
 
 @router.post("/axes", response_model=AxisResponseDTO, status_code=201)

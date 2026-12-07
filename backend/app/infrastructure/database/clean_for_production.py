@@ -363,10 +363,11 @@ def clean_database_for_production():
         # 5. CONTRÔLE DES PARAMÈTRES D'ENTREPRISE ET MENTIONS LÉGALES
         # ---------------------------------------------------------------------
         print("\n5. Contrôle des paramètres d'entreprise...")
-        if db.query(CompanySettingsORM).count() == 0:
+        cs = db.query(CompanySettingsORM).first()
+        if not cs:
             settings_corp = CompanySettingsORM(
                 app_name="TMS EXPRESS 5.0",
-                company_name="RASOLONJATOVO TSIORY MANANTSOA TEDD (ARIA BOX)",
+                company_name="VIT MAD",
                 nif="6005585688",
                 stat="47110112021004864",
                 rcs="RCS Antananarivo 2026",
@@ -379,8 +380,10 @@ def clean_database_for_production():
                 footer_text="Merci pour votre confiance. Envois garantis et tracés.",
             )
             db.add(settings_corp)
-            db.commit()
-        print("   ✓ Paramètres d'entreprise & mentions légales configurés.")
+        else:
+            cs.company_name = "VIT MAD"
+        db.commit()
+        print("   ✓ Paramètres d'entreprise & mentions légales configurés (Entreprise: VIT MAD).")
 
         # ---------------------------------------------------------------------
         # 6. ÉTAT FINAL ET RAPPORT DE CONTRÔLE
@@ -420,3 +423,5 @@ def clean_database_for_production():
 
 if __name__ == "__main__":
     clean_database_for_production()
+    from backend.app.infrastructure.database.seed import seed_master_data
+    seed_master_data()
