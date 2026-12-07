@@ -1068,7 +1068,7 @@ export default function InboundPage() {
               {showSenderSuggestions && senderName.trim().length > 0 && (
                 <div
                   data-testid="sender-suggestions-popup"
-                  className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-60 overflow-y-auto divide-y divide-slate-100 animate-in fade-in duration-100"
+                  className="absolute left-0 top-full mt-1 min-w-full w-max max-w-[90vw] sm:max-w-[560px] bg-white border border-slate-200 rounded-xl shadow-xl z-40 max-h-60 overflow-y-auto divide-y divide-slate-100 animate-in fade-in duration-100"
                 >
                   {matchingVendors.length > 0 ? (
                     <>

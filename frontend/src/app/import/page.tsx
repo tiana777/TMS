@@ -37,6 +37,7 @@ import {
 } from "../../lib/api";
 import { OperatorBadge } from "../../components/OperatorBadge";
 import { AxisBadge } from "../../components/AxisBadge";
+import { getTodayDateString } from "../../lib/date";
 import { FluxType, LogisticAxis, Vendor } from "../../types";
 
 interface ParsedParcelRow {
@@ -68,6 +69,7 @@ export default function ImportPage() {
   >([]);
   const [selectedVendorId, setSelectedVendorId] = useState<number>(0);
   const [customSenderName, setCustomSenderName] = useState<string>("");
+  const [deliveryDate, setDeliveryDate] = useState<string>(() => getTodayDateString());
   const [parsedRows, setParsedRows] = useState<ParsedParcelRow[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState<any[] | null>(null);
@@ -860,6 +862,7 @@ export default function ImportPage() {
         flux_type: r.fluxType,
         merchandise_amount: r.merchandiseAmount,
         delivery_fee: r.deliveryFee,
+        delivery_date: deliveryDate || getTodayDateString(),
         observation: r.observation || "Import Excel / CSV",
       }));
 
@@ -1046,6 +1049,18 @@ export default function ImportPage() {
               <span>Ajouter l&apos;expéditeur</span>
             </button>
           )}
+          <div className="flex items-center gap-2 sm:ml-2 sm:border-l sm:border-slate-200 sm:pl-3">
+            <label htmlFor="import-delivery-date" className="text-xs font-bold text-slate-700 whitespace-nowrap">
+              Date de livraison :
+            </label>
+            <input
+              id="import-delivery-date"
+              type="date"
+              value={deliveryDate}
+              onChange={(e) => setDeliveryDate(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+            />
+          </div>
         </div>
       </div>
 
