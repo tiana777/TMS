@@ -45,3 +45,11 @@ cypress/screenshots/
 Thumbs.db
 [Ee]xpress/
 *.log
+
+# Secrets et base locale (ne jamais versionner)
+.env
+backend/.env
+backend/tms.db
+
+# Installation production : identifiants générés (à supprimer après usage)
+installation_production/identifiants_initiaux.txt

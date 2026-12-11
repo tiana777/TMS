@@ -19,7 +19,7 @@ goto verif_frontend
 
 :venv_manquant
 echo [ERREUR] L'environnement virtuel 'backend\.venv' est introuvable.
-echo Veuillez lancer l'installateur d'abord : install.bat
+echo Veuillez lancer l'installation d'abord : installation_production\installer.bat
 echo.
 pause
 exit /b 1
@@ -106,4 +106,5 @@ echo.
 echo Pour arreter proprement les serveurs, double-cliquez sur stop.bat
 echo.
 timeout /t 5 >nul
+PAUSE
 exit

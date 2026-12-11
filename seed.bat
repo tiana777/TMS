@@ -13,7 +13,7 @@ if exist "backend\.venv\Scripts\python.exe" (
 
 where python >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [ERREUR] Python est introuvable. Veuillez installer les dependances avec install.bat
+    echo [ERREUR] Python est introuvable. Veuillez installer les dependances avec installation_production\installer.bat
     echo.
     pause
     exit /b 1
