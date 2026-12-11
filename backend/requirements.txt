@@ -20,7 +20,6 @@ psycopg-binary==3.3.8
 pydantic==2.14.3
 pydantic_core==2.50.4
 Pygments==2.21.0
-pytest==9.2.0
 python-dateutil==4.0.0
 python-multipart==0.0.34
 SQLAlchemy==2.1.8
@@ -30,3 +29,4 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6
 uvicorn==0.54.0
+anthropic==2.20.0

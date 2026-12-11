@@ -17,6 +17,7 @@ from backend.app.domain.repositories.interfaces import (
     IVendorRepository,
 )
 from backend.app.domain.state_machine.parcel_fsm import ParcelStatus, PaymentMethod
+from backend.app.domain.exceptions import InvalidPhoneNumberException
 from backend.app.domain.value_objects.axis import LogisticAxis
 from backend.app.domain.value_objects.money import Money
 from backend.app.domain.value_objects.phone_number import PhoneNumber
@@ -486,6 +487,17 @@ class PostgresDisputeRepository(IDisputeRepository):
         return f"LIT-{year}-{count + 1:04d}"
 
 
+def _legacy_phone(raw: Optional[str]) -> Optional[PhoneNumber]:
+    """Téléphone relu depuis la base. Une valeur ancienne invalide (ex. 9 chiffres sans le 0 initial,
+    ou texte libre) ne doit pas faire échouer la lecture de toute la liste : elle devient None."""
+    if not raw:
+        return None
+    try:
+        return PhoneNumber(raw)
+    except InvalidPhoneNumberException:
+        return None
+
+
 class PostgresVendorRepository(IVendorRepository):
     def __init__(self, session: Session):
         self.session = session
@@ -495,7 +507,7 @@ class PostgresVendorRepository(IVendorRepository):
             id=orm.id,
             name=orm.nom,
             sender_type=SenderType(orm.type_expediteur) if orm.type_expediteur else SenderType.CYBERMARCHAND,
-            phone=PhoneNumber(orm.telephone) if orm.telephone else None,
+            phone=_legacy_phone(orm.telephone),
             address=orm.adresse,
             email=orm.email,
             contact_person=orm.contact_responsable,

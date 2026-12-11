@@ -31,6 +31,18 @@ from backend.app.application.dtos.parcel_dtos import UpdateParcelStatusDTO, Bulk
 from backend.app.domain.state_machine.parcel_fsm import ParcelStatus
 
 
+@pytest.fixture(autouse=True)
+def _reset_reference_tour():
+    """Remet la tournée #1 (8 colis) dans son état de départ avant chaque scénario.
+
+    Ces tests lisent et clôturent la même tournée ; sans réinitialisation, l'état laissé
+    par un test précédent (autre fichier ou test) faussait les montants attendus.
+    """
+    from backend.app.infrastructure.database.setup_single_test_tour import seed_single_tour_test
+    seed_single_tour_test()
+    yield
+
+
 @pytest.fixture
 def clean_db():
     db = SessionLocal()

@@ -12,6 +12,12 @@ client = TestClient(app)
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
     seed_master_data()
+    # Depuis le correctif d'authentification, chaque requête exige un JWT valide.
+    # Le client de ce module s'authentifie une fois en admin ; les tests qui passent
+    # leur propre en-tête Authorization gardent la priorité.
+    login = client.post("/api/v1/auth/login", json={"username": "admin", "password": "admin123"})
+    assert login.status_code == 200
+    client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
 
 
 class TestRESTandGraphQLAPI:
@@ -1640,7 +1646,7 @@ class TestRESTandGraphQLAPI:
         # 3. Test saving and retrieving AI API key in system parameters table
         save_cfg = client.post(
             "/api/v1/manifests/ai-config",
-            json={"api_key": "AIzaSyTestMockPersistedKey999"},
+            json={"api_key": "sk-ant-test-mock-persisted-key-999"},
         )
         assert save_cfg.status_code == 200
         assert save_cfg.json()["has_saved_key"] is True
@@ -1648,7 +1654,12 @@ class TestRESTandGraphQLAPI:
         get_cfg = client.get("/api/v1/manifests/ai-config")
         assert get_cfg.status_code == 200
         assert get_cfg.json()["has_saved_key"] is True
-        assert "AIzaSy" in get_cfg.json()["api_key"]
+        assert "sk-ant-" in get_cfg.json()["api_key"]
+        assert get_cfg.json()["model"] == "claude-opus-5-5"
+        assert "claude-sonnet-5-5" in get_cfg.json()["modeles_disponibles"]
+
+        bad_model = client.post("/api/v1/manifests/ai-config", json={"model": "gpt-4o"})
+        assert bad_model.status_code == 400
 
 
 

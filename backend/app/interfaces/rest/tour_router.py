@@ -37,7 +37,7 @@ def create_tour(
 def get_tour_detail(
     tour_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     try:
         use_cases = TourUseCases(db)
@@ -91,7 +91,7 @@ def close_tour(
 def list_tours(
     date: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     q = db.query(TourORM)
     if date:

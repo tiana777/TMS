@@ -6,7 +6,6 @@ Verifies:
    - Ampasapito       -> AXE_AMBOHIMANGAKELY
    - Andranobevava    -> AXE_SABOTSY_NAMEHANA
    - Anosibe          -> AXE_AMPITATAFIKA
-   - Ankadimbahoaka   -> AXE_IAVOLOHA
    - Behoririka       -> AXE_CENTRE_1
    - Andohatapenaka   -> AXE_ITAOSY
    - Anosizato        -> AXE_AMPITATAFIKA
@@ -26,7 +25,6 @@ from sqlalchemy.orm import sessionmaker
 from backend.app.domain.value_objects.axis import LogisticAxis
 from backend.app.domain.models.parcel import FluxType
 from backend.app.domain.services.axis_detector import (
-    GARE_ROUTIERE_TO_AXIS,
     get_axis_for_gare,
     AxisAutoDetector,
 )
@@ -65,6 +63,27 @@ def test_db():
     for code, lib in urban_axes:
         session.add(AxisORM(code=code, libelle=lib, type_axe="URBAIN", actif=1))
 
+    # Les 10 gares de production (zones type = gare) et les mots-clés de détection
+    from backend.app.infrastructure.persistence.models import ZoneORM
+    from backend.app.infrastructure.database.seed_mots_cles import seed_mots_cles_detection
+    session.flush()
+    gares_production = [
+        ("Gare Routière Ambodivona", "AXE_CENTRE_2"),
+        ("Gare Routière Andohatapenaka (Maki)", "AXE_ITAOSY"),
+        ("Gare Routière Anosibe", "AXE_AMPITATAFIKA"),
+        ("Gare Routière Anosizato", "AXE_AMPITATAFIKA"),
+        ("Gare Routière Ampasapito", "AXE_AMBOHIMANGAKELY"),
+        ("Gare Routière Andranobevava", "AXE_SABOTSY_NAMEHANA"),
+        ("Gare Routière Behoririka", "AXE_CENTRE_1"),
+        ("Gare Routière Amoronakona", "AXE_ALASORA"),
+        ("Gare Fret Aéroport Ivato", "AXE_IVATO"),
+    ]
+    for nom, code in gares_production:
+        axe = session.query(AxisORM).filter(AxisORM.code == code).one()
+        session.add(ZoneORM(axe_id=axe.id, nom=nom, type="gare", tarif_livraison=3000))
+    session.flush()
+    seed_mots_cles_detection(session)
+
     # Seed an expéditeur
     session.add(VendorORM(id=1, nom="Boutique Test", telephone="0340000001", actif=1))
 
@@ -80,33 +99,35 @@ def test_db():
     session.close()
 
 
-def test_official_9_gares_to_axes_mapping():
-    """Vérifie la table exacte des 9 gares routières vers les 9 axes urbains."""
+def test_official_gares_to_axes_mapping(test_db):
+    """Les 10 gares de la base de production, lues depuis le référentiel (zones type = gare)."""
+    from backend.app.domain.services.axis_detector import charger_registre
+    charger_registre(test_db)
     expected_mapping = {
         "Ambodivona": LogisticAxis.AXE_CENTRE_2,
+        "Andohatapenaka": LogisticAxis.AXE_ITAOSY,
+        "Anosibe": LogisticAxis.AXE_AMPITATAFIKA,
+        "Anosizato": LogisticAxis.AXE_AMPITATAFIKA,
         "Ampasapito": LogisticAxis.AXE_AMBOHIMANGAKELY,
         "Andranobevava": LogisticAxis.AXE_SABOTSY_NAMEHANA,
-        "Anosibe": LogisticAxis.AXE_AMPITATAFIKA,
-        "Ankadimbahoaka": LogisticAxis.AXE_IAVOLOHA,
         "Behoririka": LogisticAxis.AXE_CENTRE_1,
-        "Andohatapenaka": LogisticAxis.AXE_ITAOSY,
-        "Anosizato": LogisticAxis.AXE_AMPITATAFIKA,
         "Amoronakona": LogisticAxis.AXE_ALASORA,
+        "Aéroport Ivato": LogisticAxis.AXE_IVATO,
     }
 
     for gare, expected_axis in expected_mapping.items():
-        assert GARE_ROUTIERE_TO_AXIS[gare] == expected_axis, f"Erreur sur {gare}"
         assert get_axis_for_gare(gare) == expected_axis, f"Erreur get_axis_for_gare({gare})"
 
 
-def test_address_detection_for_all_9_gares():
+def test_address_detection_for_all_9_gares(test_db):
     """Vérifie que la détection automatique associe l'adresse au bon axe urbain réel."""
+    from backend.app.domain.services.axis_detector import charger_registre
+    charger_registre(test_db)
     test_cases = [
         ("Gare Ambodivona, Cotisse pour Tamatave", LogisticAxis.AXE_CENTRE_2),
         ("Gare Ampasapito, coopérative Est", LogisticAxis.AXE_AMBOHIMANGAKELY),
         ("Gare Andranobevava, départ Anjozorobe", LogisticAxis.AXE_SABOTSY_NAMEHANA),
         ("Gare Anosibe, coopérative Sud-Ouest", LogisticAxis.AXE_AMPITATAFIKA),
-        ("Gare Ankadimbahoaka, Fasan'ny Karana vers Antsirabe", LogisticAxis.AXE_IAVOLOHA),
         ("Gare Behoririka, départ taxi-brousse", LogisticAxis.AXE_CENTRE_1),
         ("Gare Andohatapenaka (Maki), Besady Plus pour Majunga", LogisticAxis.AXE_ITAOSY),
         ("Gare Anosizato, transport RN1", LogisticAxis.AXE_AMPITATAFIKA),

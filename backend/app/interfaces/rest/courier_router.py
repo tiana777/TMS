@@ -25,7 +25,7 @@ def list_couriers(
     axis: Optional[str] = None,
     include_inactive: bool = False,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     use_cases = CourierUseCases(db)
     return use_cases.list_couriers(axis=axis, include_inactive=include_inactive)
@@ -49,7 +49,7 @@ def update_courier_profile(
     courier_id: int,
     dto: UpdateCourierProfileDTO,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN", "DIRECTEUR", "SUPERVISEUR"])),
 ):
     try:
         use_cases = CourierUseCases(db)
@@ -97,7 +97,7 @@ def delete_courier(
 def get_fleet_leaderboard(
     period: str,  # YYYY-MM
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     try:
         use_cases = CourierUseCases(db)
@@ -111,7 +111,7 @@ def update_courier_capacity(
     courier_id: int,
     dto: UpdateCourierCapacityDTO,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     try:
         use_cases = CourierUseCases(db)
@@ -125,7 +125,7 @@ def update_courier_axis(
     courier_id: int,
     dto: UpdateCourierAxisDTO,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     try:
         use_cases = CourierUseCases(db)
@@ -139,7 +139,7 @@ def get_scorecard(
     courier_id: int,
     period: str,  # YYYY-MM
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     try:
         use_cases = CourierUseCases(db)

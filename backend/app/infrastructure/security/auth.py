@@ -4,9 +4,10 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import time
 from typing import List, Optional
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
@@ -16,13 +17,55 @@ from backend.app.infrastructure.persistence.models import UserORM
 security_bearer = HTTPBearer(auto_error=False)
 
 
+_PBKDF2_ALGO = "pbkdf2_sha256"
+_PBKDF2_ITERATIONS = 600_000  # recommandation OWASP pour PBKDF2-HMAC-SHA256
+_SALT_BYTES = 16
+
+
 def hash_password(password: str) -> str:
-    """Computes SHA-256 password hash."""
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+    """Hache le mot de passe avec PBKDF2-HMAC-SHA256 et un sel aléatoire.
+
+    Format : pbkdf2_sha256$<itérations>$<sel hex>$<hash hex>
+    """
+    salt = os.urandom(_SALT_BYTES).hex()
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), _PBKDF2_ITERATIONS
+    ).hex()
+    return f"{_PBKDF2_ALGO}${_PBKDF2_ITERATIONS}${salt}${digest}"
+
+
+def _is_legacy_sha256(hashed_password: str) -> bool:
+    """Ancien format : SHA-256 simple sans sel (64 caractères hexadécimaux)."""
+    return len(hashed_password) == 64 and all(c in "0123456789abcdef" for c in hashed_password)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return hash_password(plain_password) == hashed_password
+    if not hashed_password:
+        return False
+    if _is_legacy_sha256(hashed_password):
+        legacy = hashlib.sha256(plain_password.encode("utf-8")).hexdigest()
+        return hmac.compare_digest(legacy, hashed_password)
+    try:
+        algo, iterations, salt, expected = hashed_password.split("$")
+        if algo != _PBKDF2_ALGO:
+            return False
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", plain_password.encode("utf-8"), bytes.fromhex(salt), int(iterations)
+        ).hex()
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(digest, expected)
+
+
+def needs_rehash(hashed_password: str) -> bool:
+    """Vrai si le hachage stocké doit être recalculé (ancien format ou itérations inférieures)."""
+    if _is_legacy_sha256(hashed_password):
+        return True
+    try:
+        algo, iterations, _salt, _digest = hashed_password.split("$")
+        return algo != _PBKDF2_ALGO or int(iterations) < _PBKDF2_ITERATIONS
+    except (ValueError, TypeError):
+        return True
 
 
 def create_access_token(data: dict, expires_in_seconds: Optional[int] = None) -> str:
@@ -81,60 +124,38 @@ def decode_access_token(token: str) -> dict:
     return payload
 
 
+def _unauthorized(detail: str = "Authentification requise.") -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
 def get_current_user(
-    request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
     db: Session = Depends(get_db),
 ) -> UserORM:
-    if credentials:
-        try:
-            token = credentials.credentials
-            payload = decode_access_token(token)
-            user_id = payload.get("sub")
-            if user_id:
-                try:
-                    uid = int(user_id)
-                    user = db.query(UserORM).filter(UserORM.id == uid, UserORM.actif == 1).first()
-                except (ValueError, TypeError):
-                    user = db.query(UserORM).filter(UserORM.username == str(user_id).lower(), UserORM.actif == 1).first()
-                if user:
-                    return user
-        except HTTPException:
-            # Token invalid/expired - fall back gracefully to X-User-Role header or default user
-            pass
+    """Identifie l'appelant UNIQUEMENT via un JWT valide (signature, expiration, utilisateur actif).
 
-    # Development & header fallback: check X-User-Id, X-Username or X-User-Role header
-    simulated_user_id = request.headers.get("x-user-id")
-    if simulated_user_id:
-        try:
-            user_by_id = db.query(UserORM).filter(UserORM.id == int(simulated_user_id), UserORM.actif == 1).first()
-            if user_by_id:
-                return user_by_id
-        except (ValueError, TypeError):
-            pass
+    Aucun repli sur les en-têtes X-User-* ni sur un utilisateur par défaut : sans token valide, 401.
+    Le rôle est lu en base (jamais dans le token ni dans un en-tête).
+    """
+    if not credentials:
+        raise _unauthorized()
 
-    simulated_username = request.headers.get("x-username")
-    if simulated_username:
-        user_by_uname = db.query(UserORM).filter(UserORM.username == simulated_username.lower(), UserORM.actif == 1).first()
-        if user_by_uname:
-            return user_by_uname
+    # decode_access_token lève déjà une 401 si le token est mal formé, falsifié ou expiré
+    payload = decode_access_token(credentials.credentials)
 
-    simulated_role = request.headers.get("x-user-role")
-    if simulated_role:
-        user_by_role = db.query(UserORM).filter(UserORM.role == simulated_role.upper(), UserORM.actif == 1).first()
-        if user_by_role:
-            return user_by_role
+    try:
+        uid = int(payload.get("sub"))
+    except (TypeError, ValueError):
+        raise _unauthorized("Token invalide.")
 
-    default_user = db.query(UserORM).filter(UserORM.username == "superviseur").first()
-    if not default_user:
-        default_user = db.query(UserORM).filter(UserORM.role == "SUPER_ADMIN").first()
-    if default_user:
-        return default_user
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Authentification requise.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    user = db.query(UserORM).filter(UserORM.id == uid, UserORM.actif == 1).first()
+    if not user:
+        raise _unauthorized("Utilisateur introuvable ou désactivé.")
+    return user
 
 
 def require_roles(allowed_roles: List[str]):

@@ -5,13 +5,19 @@ import json
 import os
 import re
 from typing import List, Optional
-import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status, Body, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.app.core.config import settings
 from backend.app.infrastructure.database.connection import get_db
 from backend.app.infrastructure.persistence.models import ParametreSystemeORM, AIConsumptionLogORM
+from backend.app.infrastructure.security.auth import require_roles
+from backend.app.infrastructure.ai.claude_extraction import extraire_colis, ErreurExtraction
+
+# Configuration de la clé Claude et suivi des coûts : réservés à la Direction
+_ADMIN_ONLY = [Depends(require_roles(["SUPER_ADMIN"]))]
+# Reconnaissance de bordereaux : profils qui saisissent / importent des colis
+_RECOGNITION_ROLES = [Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"]))]
 
 router = APIRouter(prefix="/manifests", tags=["AI Vision & OCR"])
 
@@ -24,6 +30,7 @@ class RecognizedParcelItem(BaseModel):
     merchandise_amount: int = 0
     delivery_fee: int = 4000
     observation: Optional[str] = None
+    zone: Optional[str] = None
 
 
 class AIRecognitionResponse(BaseModel):
@@ -43,8 +50,6 @@ class AIRecognitionResponse(BaseModel):
 class AIRecognitionRequest(BaseModel):
     image_base64: Optional[str] = None
     images_base64: Optional[List[str]] = None
-    custom_api_key: Optional[str] = None
-    save_api_key: Optional[bool] = False
     is_sample: Optional[bool] = False
 
 
@@ -52,15 +57,32 @@ class AIConfigResponse(BaseModel):
     has_saved_key: bool
     masked_key: str
     api_key: str
+    model: str
+    modeles_disponibles: List[str]
+    workspace_id: str = ""
 
 
 class SaveAIConfigRequest(BaseModel):
-    api_key: str
+    api_key: Optional[str] = None
+    model: Optional[str] = None
+    workspace_id: Optional[str] = None
 
 
-def get_persisted_gemini_key(db: Session) -> str:
+# Modèles Claude proposés à l'administrateur (identifiants exacts de l'API Anthropic)
+MODELES_CLAUDE_DISPONIBLES = [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+]
+
+CODE_CLE_CLAUDE = "ANTHROPIC_API_KEY"
+CODE_MODELE_CLAUDE = "CLAUDE_MODEL"
+CODE_WORKSPACE_CLAUDE = "ANTHROPIC_WORKSPACE_ID"
+
+
+def get_parametre(db: Session, code: str) -> str:
     try:
-        param = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == "GEMINI_API_KEY").first()
+        param = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == code).first()
         if param and param.valeur and param.valeur.strip():
             return param.valeur.strip()
     except Exception:
@@ -68,26 +90,32 @@ def get_persisted_gemini_key(db: Session) -> str:
     return ""
 
 
-def set_persisted_gemini_key(db: Session, key: str) -> None:
-    cleaned = (key or "").strip()
-    param = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == "GEMINI_API_KEY").first()
+def set_parametre(db: Session, code: str, valeur: str, description: str) -> None:
+    param = db.query(ParametreSystemeORM).filter(ParametreSystemeORM.code == code).first()
     if not param:
-        param = ParametreSystemeORM(
-            code="GEMINI_API_KEY",
-            valeur=cleaned,
-            description="Clé d'API Google Gemini Vision persistée pour l'import de bordereaux",
-        )
-        db.add(param)
+        db.add(ParametreSystemeORM(code=code, valeur=valeur, description=description))
     else:
-        param.valeur = cleaned
+        param.valeur = valeur
     db.commit()
 
 
-@router.get("/ai-config", response_model=AIConfigResponse)
+def get_persisted_api_key(db: Session) -> str:
+    return get_parametre(db, CODE_CLE_CLAUDE)
+
+
+def resolve_ai_settings(db: Session) -> tuple[str, str, str]:
+    """Clé et modèle Claude actifs : paramètres enregistrés par l'administrateur, sinon configuration serveur."""
+    cle = get_persisted_api_key(db) or os.getenv("ANTHROPIC_API_KEY") or settings.ANTHROPIC_API_KEY
+    modele = get_parametre(db, CODE_MODELE_CLAUDE) or settings.CLAUDE_MODEL
+    workspace = get_parametre(db, CODE_WORKSPACE_CLAUDE) or os.getenv("ANTHROPIC_WORKSPACE_ID", "")
+    return nettoyer_cle(cle), modele, workspace.strip()
+
+
+@router.get("/ai-config", response_model=AIConfigResponse, dependencies=_ADMIN_ONLY)
 def get_ai_config(db: Session = Depends(get_db)):
-    """Récupère l'état de la clé API Gemini persistée en base."""
-    persisted = get_persisted_gemini_key(db)
-    env_key = os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "") or ""
+    """État de la clé et du modèle Claude (administrateur uniquement)."""
+    persisted = get_persisted_api_key(db)
+    env_key = os.getenv("ANTHROPIC_API_KEY") or getattr(settings, "ANTHROPIC_API_KEY", "") or ""
     active = persisted or env_key.strip()
     masked = ""
     if active:
@@ -96,21 +124,47 @@ def get_ai_config(db: Session = Depends(get_db)):
         has_saved_key=bool(active),
         masked_key=masked,
         api_key=persisted or active,
+        model=get_parametre(db, CODE_MODELE_CLAUDE) or settings.CLAUDE_MODEL,
+        modeles_disponibles=MODELES_CLAUDE_DISPONIBLES,
+        workspace_id=get_parametre(db, CODE_WORKSPACE_CLAUDE),
     )
 
 
-@router.post("/ai-config")
+@router.post("/ai-config", dependencies=_ADMIN_ONLY)
 def save_ai_config(req: SaveAIConfigRequest, db: Session = Depends(get_db)):
-    """Enregistre de façon persistante la clé API Google Gemini dans la table des paramètres système."""
-    cleaned = (req.api_key or "").strip()
-    if "GEMINI_API_KEY=" in cleaned:
-        cleaned = cleaned.split("GEMINI_API_KEY=")[-1].strip()
-    cleaned = cleaned.strip('"\'`')
-    set_persisted_gemini_key(db, cleaned)
+    """Enregistre la clé API Claude et/ou le modèle utilisé (administrateur uniquement)."""
+    message = []
+    if req.api_key is not None:
+        cleaned = nettoyer_cle(req.api_key)
+        if cleaned and not cleaned.startswith("sk-ant-"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Clé invalide : une clé Anthropic commence par 'sk-ant-'.",
+            )
+        set_parametre(db, CODE_CLE_CLAUDE, cleaned, "Clé d'API Anthropic (Claude) pour l'extraction IA des bordereaux")
+        message.append("Clé API Claude enregistrée.")
+    if req.workspace_id is not None:
+        workspace = req.workspace_id.strip()
+        if workspace and not workspace.startswith("wrkspc_"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Identifiant d'espace de travail invalide : il commence par 'wrkspc_'.",
+            )
+        set_parametre(db, CODE_WORKSPACE_CLAUDE, workspace, "Espace de travail Anthropic (vide si la clé n'en a pas besoin)")
+        message.append("Espace de travail enregistré.")
+    if req.model is not None:
+        modele = req.model.strip()
+        if modele not in MODELES_CLAUDE_DISPONIBLES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Modèle non autorisé. Choisissez parmi : {', '.join(MODELES_CLAUDE_DISPONIBLES)}.",
+            )
+        set_parametre(db, CODE_MODELE_CLAUDE, modele, "Modèle Claude utilisé pour l'extraction IA des bordereaux")
+        message.append(f"Modèle défini : {modele}.")
     return {
         "status": "SUCCESS",
-        "message": "Clé API Gemini enregistrée avec succès en base de données.",
-        "has_saved_key": bool(cleaned),
+        "message": " ".join(message) or "Aucune modification.",
+        "has_saved_key": bool(get_persisted_api_key(db)),
     }
 
 
@@ -131,7 +185,7 @@ def log_ai_consumption(db: Session, model_name: str, prompt_tokens: int, complet
         db.rollback()
 
 
-@router.get("/ai-consumption")
+@router.get("/ai-consumption", dependencies=_ADMIN_ONLY)
 def get_ai_consumption(db: Session = Depends(get_db)):
     """Récupère l'historique des consommations d'API IA et les totaux (tokens et coût USD)."""
     try:
@@ -250,94 +304,26 @@ SAMPLE_PARCELS: List[RecognizedParcelItem] = [
 ]
 
 
-async def get_candidate_models(client: httpx.AsyncClient, active_key: str) -> List[tuple[str, str]]:
-    """
-    Interroge l'API Google pour obtenir la liste exacte des modèles disponibles,
-    et complète avec une liste de secours ordonnée par performance.
-    Retourne une liste de tuples (api_version, model_name).
-    """
-    discovered: List[tuple[str, str]] = []
-
-    # 1. Tenter d'interroger ListModels rapidement (timeout 3.5s)
-    try:
-        list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={active_key}"
-        list_resp = await client.get(list_url, timeout=3.5)
-        if list_resp.status_code == 200:
-            data = list_resp.json()
-            for m in data.get("models", []):
-                methods = m.get("supportedGenerationMethods", [])
-                if "generateContent" in methods:
-                    m_name = m.get("name", "").replace("models/", "")
-                    discovered.append(("v1beta", m_name))
-        elif list_resp.status_code == 400:
-            # Clé rejetée immédiatement
-            err_text = list_resp.text
-            if any(k in err_text for k in ["API key not valid", "API_KEY_INVALID", "key not valid"]):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=(
-                        "Clé API Gemini non valide (Erreur Google 400). "
-                        "Vérifiez que votre clé commence par 'AIzaSy' et a été générée gratuitement sur Google AI Studio "
-                        "(https://aistudio.google.com/app/apikey)."
-                    ),
-                )
-    except HTTPException:
-        raise
-    except Exception:
-        pass
-
-    # Trier les modèles découverts selon la rapidité / multimodalité
-    def sort_key(item: tuple[str, str]):
-        name = item[1].lower()
-        if "2.5-flash" in name:
-            return 1
-        if "2.0-flash" in name:
-            return 2
-        if "1.5-flash-latest" in name:
-            return 3
-        if "1.5-flash-002" in name:
-            return 4
-        if "1.5-flash-001" in name:
-            return 5
-        if "1.5-flash" in name:
-            return 6
-        if "flash" in name:
-            return 7
-        if "gemini-2" in name:
-            return 8
-        if "gemini-1.5" in name:
-            return 9
-        return 20
-
-    discovered.sort(key=sort_key)
-
-    # 2. Liste de secours (fallback) garantie avec les modèles Google 2025/2026
-    fallbacks = [
-        ("v1beta", "gemini-2.0-flash"),
-        ("v1beta", "gemini-1.5-flash-latest"),
-        ("v1", "gemini-1.5-flash"),
-        ("v1beta", "gemini-1.5-flash-002"),
-        ("v1beta", "gemini-1.5-flash-001"),
-        ("v1beta", "gemini-2.5-flash"),
-        ("v1beta", "gemini-1.5-pro"),
-    ]
-
-    all_candidates: List[tuple[str, str]] = []
-    seen = set()
-    for item in discovered + fallbacks:
-        if item not in seen:
-            seen.add(item)
-            all_candidates.append(item)
-
-    return all_candidates
+def nettoyer_cle(brute: Optional[str]) -> str:
+    """Retire les préfixes et guillemets collés avec la clé, et rejette les valeurs factices."""
+    cle = (brute or "").strip()
+    if "ANTHROPIC_API_KEY=" in cle:
+        cle = cle.split("ANTHROPIC_API_KEY=")[-1].strip()
+    cle = cle.strip("\"'`")
+    if cle.lower() in ("undefined", "null", "none", "", "test", "fake_key"):
+        return ""
+    return cle
 
 
 async def process_manifest_recognition(
     image_bytes: Optional[bytes] = None,
     mime_type: str = "image/jpeg",
     image_items: Optional[List[tuple[bytes, str]]] = None,
-    custom_api_key: Optional[str] = None,
+    api_key: str = "",
+    model: str = "",
+    workspace_id: str = "",
     is_sample: bool = False,
+    texte: Optional[str] = None,
 ) -> AIRecognitionResponse:
     if is_sample:
         return AIRecognitionResponse(
@@ -354,24 +340,15 @@ async def process_manifest_recognition(
             estimated_cost_usd=0.000117,
         )
 
-    raw_key = custom_api_key or os.getenv("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "")
-    active_key = (raw_key or "").strip()
-    # Nettoyage automatique des guillemets et préfixes fréquents
-    if "GEMINI_API_KEY=" in active_key:
-        active_key = active_key.split("GEMINI_API_KEY=")[-1].strip()
-    active_key = active_key.strip('"\'`')
-    if active_key.lower() in ("undefined", "null", "none", "", "test", "fake_key"):
-        active_key = ""
+    active_key = nettoyer_cle(api_key)
 
-    # Détection explicite de clé DeepSeek / OpenAI
-    if active_key.startswith("sk-"):
+    # Les clés OpenAI / DeepSeek commencent par « sk- » sans « ant- » ; les clés Claude commencent par « sk-ant- »
+    if active_key.startswith("sk-") and not active_key.startswith("sk-ant-"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "Clé DeepSeek / OpenAI détectée (commence par 'sk-'). "
-                "La reconnaissance photo / scan de bordereaux s'appuie sur Google Gemini Vision. "
-                "Veuillez générer une clé gratuite sur Google AI Studio (https://aistudio.google.com/app/apikey) "
-                "qui commence par 'AIzaSy'."
+                "Clé OpenAI / DeepSeek détectée. La reconnaissance s'appuie sur l'API Claude d'Anthropic : "
+                "générez une clé sur https://console.anthropic.com/settings/keys (elle commence par 'sk-ant-')."
             ),
         )
 
@@ -381,197 +358,69 @@ async def process_manifest_recognition(
     elif image_bytes:
         items_to_process.append((image_bytes, mime_type))
 
-    if not items_to_process:
+    if not items_to_process and not texte:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Veuillez fournir au moins une image ou un scan numérisé.",
+            detail="Veuillez fournir au moins une image, un scan ou un texte à analyser.",
         )
 
     if not active_key:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "Aucune clé API Google Gemini n'a été configurée. "
-                "Pour garantir l'intégrité de vos données en production et éviter toute injection de données fictives, "
-                "aucune fausse donnée de démonstration n'est générée. "
-                "Veuillez renseigner et enregistrer votre clé Google AI Studio (commençant par 'AIzaSy') dans les paramètres."
+                "Aucune clé API Claude n'a été configurée. Aucune donnée fictive n'est générée : "
+                "renseignez et enregistrez votre clé Anthropic (commençant par 'sk-ant-') dans les paramètres IA."
             ),
         )
 
-    # Préparation du prompt et des images d'extraction
-    system_instruction = (
-        "Tu es un assistant expert en logistique et reconnaissance optique pour TMS EXPRESS à Madagascar. "
-        "Analyse avec précision la ou les photos/documents fournis représentant une liste de colis, des bordereaux d'expédition ou un manifeste. "
-        "Extrais l'ensemble des colis détectés sous la forme d'un tableau JSON d'objets. "
-        "Chaque objet doit comporter exactement ces clés :\n"
-        "- tracking_number: (string ou null, ex: '1001', 'BDR-1002')\n"
-        "- recipient_name: (string, nom du destinataire ou de l'entreprise)\n"
-        "- recipient_phone: (string, numéro de téléphone malgache au format local ex: '0341234567')\n"
-        "- delivery_address: (string, quartier, ville, repère de livraison)\n"
-        "- merchandise_amount: (int, montant de la marchandise en Ariary MGA, 0 si port payé)\n"
-        "- delivery_fee: (int, frais de livraison, généralement entre 3000 et 10000 Ar)\n"
-        "- observation: (string ou null, notes ou créneaux horaires)\n\n"
-        "Réponds EXCLUSIVEMENT avec le tableau JSON valide, sans texte d'introduction ni explications."
+    try:
+        resultat = await extraire_colis(
+            api_key=active_key,
+            model=model or settings.CLAUDE_MODEL,
+            workspace_id=workspace_id,
+            images=items_to_process or None,
+            texte=texte,
+        )
+    except ErreurExtraction as err:
+        raise HTTPException(status_code=err.code_http, detail=err.detail)
+
+    parcels: List[RecognizedParcelItem] = []
+    for item in resultat.parcels:
+        parcels.append(
+            RecognizedParcelItem(
+                tracking_number=str(item.get("tracking_number") or ""),
+                recipient_name=str(item.get("recipient_name") or "Client"),
+                recipient_phone=str(item.get("recipient_phone") or ""),
+                delivery_address=str(item.get("delivery_address") or "Antananarivo"),
+                merchandise_amount=int(item.get("merchandise_amount") or 0),
+                delivery_fee=int(item.get("delivery_fee") or 4000),
+                observation=item.get("observation"),
+                zone=(str(item.get("zone")).upper() if item.get("zone") else None),
+            )
+        )
+
+    total_tokens = resultat.input_tokens + resultat.output_tokens
+    return AIRecognitionResponse(
+        status="SUCCESS",
+        engine="CLAUDE_VISION",
+        model=resultat.model,
+        parcels=parcels,
+        count=len(parcels),
+        message=f"{len(parcels)} colis extraits avec succès par Claude ({resultat.model}).",
+        has_api_key=True,
+        prompt_tokens=resultat.input_tokens,
+        completion_tokens=resultat.output_tokens,
+        total_tokens=total_tokens,
+        estimated_cost_usd=resultat.cost_usd,
     )
 
-    parts: List[dict] = [{"text": system_instruction}]
-    for img_bytes, m_type in items_to_process:
-        b64_data = base64.b64encode(img_bytes).decode("utf-8")
-        parts.append({
-            "inline_data": {
-                "mime_type": m_type,
-                "data": b64_data,
-            }
-        })
 
-    payload = {
-        "contents": [
-            {
-                "parts": parts,
-            }
-        ],
-        "generationConfig": {
-            "temperature": 0.1,
-            "response_mime_type": "application/json",
-        },
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            candidates = await get_candidate_models(client, active_key)
-            last_error = None
-            successful_data = None
-            used_model_info = "gemini-2.0-flash"
-
-            for api_version, candidate_model in candidates:
-                url = f"https://generativelanguage.googleapis.com/{api_version}/models/{candidate_model}:generateContent?key={active_key}"
-                try:
-                    resp = await client.post(url, json=payload)
-                except httpx.RequestError as exc:
-                    last_error = f"Erreur de connexion au modèle {candidate_model}: {str(exc)}"
-                    continue
-
-                if resp.status_code == 200:
-                    successful_data = resp.json()
-                    used_model_info = f"{candidate_model} ({api_version})"
-                    break
-
-                err_text = resp.text
-
-                # Si erreur clé invalide, inutile d'essayer les autres modèles
-                if resp.status_code == 400 and any(
-                    k in err_text for k in ["API key not valid", "API_KEY_INVALID", "key not valid"]
-                ):
-                    raise HTTPException(
-                        status_code=status.HTTP_400_BAD_REQUEST,
-                        detail=(
-                            "Clé API Gemini non valide (Erreur Google 400). "
-                            "Vérifiez que votre clé commence par 'AIzaSy' et a été générée gratuitement sur Google AI Studio "
-                            "(https://aistudio.google.com/app/apikey). Si vous avez collé 'GEMINI_API_KEY=', ne conservez que les caractères de la clé."
-                        ),
-                    )
-
-                if resp.status_code == 403:
-                    raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail=(
-                            "Accès refusé par Google (Erreur 403). Vérifiez que l'API 'Generative Language API' "
-                            "est bien activée sur votre compte Google AI Studio / Google Cloud."
-                        ),
-                    )
-
-                if resp.status_code == 429:
-                    raise HTTPException(
-                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                        detail="Quota d'appels Gemini dépassé temporairement (Erreur 429). Veuillez patienter quelques instants.",
-                    )
-
-                # Si 404 ou 400 (modèle non trouvé/supporté sur cette version), continuer vers le modèle suivant
-                last_error = f"Modèle {candidate_model} ({resp.status_code}): {err_text[:120]}"
-                continue
-
-            if not successful_data:
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail=f"Aucun modèle Gemini disponible n'a pu répondre. {last_error or ''}",
-                )
-
-            data = successful_data
-            raw_text = (
-                data.get("candidates", [{}])[0]
-                .get("content", {})
-                .get("parts", [{}])[0]
-                .get("text", "[]")
-            )
-
-            # Nettoyer d'éventuels backticks markdown
-            cleaned_json = re.sub(r"^```json\s*", "", raw_text.strip())
-            cleaned_json = re.sub(r"\s*```$", "", cleaned_json)
-
-            parsed = json.loads(cleaned_json)
-            if not isinstance(parsed, list):
-                if isinstance(parsed, dict) and "parcels" in parsed:
-                    parsed = parsed["parcels"]
-                else:
-                    parsed = [parsed]
-
-            parcels: List[RecognizedParcelItem] = []
-            for item in parsed:
-                parcels.append(
-                    RecognizedParcelItem(
-                        tracking_number=str(item.get("tracking_number") or ""),
-                        recipient_name=str(item.get("recipient_name") or "Client"),
-                        recipient_phone=str(item.get("recipient_phone") or ""),
-                        delivery_address=str(item.get("delivery_address") or "Antananarivo"),
-                        merchandise_amount=int(item.get("merchandise_amount") or 0),
-                        delivery_fee=int(item.get("delivery_fee") or 4000),
-                        observation=item.get("observation"),
-                    )
-                )
-
-            usage = data.get("usageMetadata", {})
-            prompt_tokens = int(usage.get("promptTokenCount") or 0)
-            completion_tokens = int(usage.get("candidatesTokenCount") or 0)
-            total_tokens = int(usage.get("totalTokenCount") or (prompt_tokens + completion_tokens))
-
-            # Calcul du coût estimé en USD :
-            # Google Gemini 1.5/2.0 Flash : $0.10 / million prompt tokens, $0.40 / million completion tokens
-            cost_usd = (prompt_tokens * 0.00000010) + (completion_tokens * 0.00000040)
-            estimated_cost_usd = round(cost_usd, 6)
-
-            return AIRecognitionResponse(
-                status="SUCCESS",
-                engine="GEMINI_VISION",
-                model=used_model_info,
-                parcels=parcels,
-                count=len(parcels),
-                message=f"{len(parcels)} colis extraits avec succès par Gemini Vision ({used_model_info}).",
-                has_api_key=True,
-                prompt_tokens=prompt_tokens,
-                completion_tokens=completion_tokens,
-                total_tokens=total_tokens,
-                estimated_cost_usd=estimated_cost_usd,
-            )
-
-    except json.JSONDecodeError as jde:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Erreur lors du décodage du format JSON retourné par l'IA: {str(jde)}",
-        )
-    except httpx.RequestError as req_err:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Erreur de communication avec le service Gemini: {str(req_err)}",
-        )
-
-
-@router.post("/recognize-ai", response_model=AIRecognitionResponse)
+@router.post("/recognize-ai", response_model=AIRecognitionResponse, dependencies=_RECOGNITION_ROLES)
 async def recognize_manifest_form(
     file: Optional[UploadFile] = File(None),
     files: Optional[List[UploadFile]] = File(None),
     image_base64: Optional[str] = Form(None),
     images_base64: Optional[List[str]] = Form(None),
-    custom_api_key: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
     image_items: List[tuple[bytes, str]] = []
@@ -594,16 +443,17 @@ async def recognize_manifest_form(
         img_bytes, m_type = decode_base64_image(image_base64)
         image_items.append((img_bytes, m_type))
 
-    active_key = (custom_api_key or "").strip() or get_persisted_gemini_key(db)
-
+    cle, modele, workspace = resolve_ai_settings(db)
     res = await process_manifest_recognition(
         image_items=image_items,
-        custom_api_key=active_key,
+        api_key=cle,
+        model=modele,
+        workspace_id=workspace,
     )
     if res.status == "SUCCESS" and res.total_tokens and res.total_tokens > 0:
         log_ai_consumption(
             db=db,
-            model_name=res.model or "gemini-flash",
+            model_name=res.model or "claude",
             prompt_tokens=res.prompt_tokens or 0,
             completion_tokens=res.completion_tokens or 0,
             total_tokens=res.total_tokens or 0,
@@ -614,7 +464,7 @@ async def recognize_manifest_form(
     return res
 
 
-@router.post("/recognize-ai-json", response_model=AIRecognitionResponse)
+@router.post("/recognize-ai-json", response_model=AIRecognitionResponse, dependencies=_RECOGNITION_ROLES)
 async def recognize_manifest_json(
     req: AIRecognitionRequest = Body(...),
     db: Session = Depends(get_db),
@@ -637,28 +487,63 @@ async def recognize_manifest_json(
         except Exception:
             pass
 
-    # Résolution de la clé API active et persistance si demandée
-    active_key = (req.custom_api_key or "").strip()
-    if active_key:
-        if req.save_api_key:
-            set_persisted_gemini_key(db, active_key)
-    else:
-        active_key = get_persisted_gemini_key(db)
-
+    cle, modele, workspace = resolve_ai_settings(db)
     res = await process_manifest_recognition(
         image_items=image_items,
-        custom_api_key=active_key,
+        api_key=cle,
+        model=modele,
+        workspace_id=workspace,
         is_sample=bool(req.is_sample),
     )
     if res.status == "SUCCESS" and res.total_tokens and res.total_tokens > 0:
         log_ai_consumption(
             db=db,
-            model_name=res.model or "gemini-flash",
+            model_name=res.model or "claude",
             prompt_tokens=res.prompt_tokens or 0,
             completion_tokens=res.completion_tokens or 0,
             total_tokens=res.total_tokens or 0,
             estimated_cost_usd=res.estimated_cost_usd or 0.0,
             status="SUCCESS",
             details=f"{res.count} colis extraits (JSON)",
+        )
+    return res
+
+
+class TexteIARequest(BaseModel):
+    texte: str
+
+
+@router.post("/parse-text", response_model=AIRecognitionResponse, dependencies=_RECOGNITION_ROLES)
+async def parse_manifest_text(
+    req: TexteIARequest = Body(...),
+    db: Session = Depends(get_db),
+):
+    """Extrait les colis d'un texte copié-collé (liste, message, tableau) avec Claude."""
+    texte = (req.texte or "").strip()
+    if not texte:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Le texte à analyser est vide.")
+    if len(texte) > 60000:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Texte trop long (60 000 caractères maximum). Découpez-le en plusieurs envois.",
+        )
+
+    cle, modele, workspace = resolve_ai_settings(db)
+    res = await process_manifest_recognition(
+        api_key=cle,
+        model=modele,
+        workspace_id=workspace,
+        texte=texte,
+    )
+    if res.status == "SUCCESS" and res.total_tokens and res.total_tokens > 0:
+        log_ai_consumption(
+            db=db,
+            model_name=res.model or "claude",
+            prompt_tokens=res.prompt_tokens or 0,
+            completion_tokens=res.completion_tokens or 0,
+            total_tokens=res.total_tokens or 0,
+            estimated_cost_usd=res.estimated_cost_usd or 0.0,
+            status="SUCCESS",
+            details=f"{res.count} colis extraits (texte collé)",
         )
     return res

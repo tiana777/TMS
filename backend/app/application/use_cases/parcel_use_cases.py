@@ -242,11 +242,11 @@ class ParcelUseCases:
         # 2. Axis auto-detection or manual assignment
         if dto.axis:
             axis_code = dto.axis.strip()
-            gare_axis = get_axis_for_gare(axis_code)
+            gare_axis = get_axis_for_gare(axis_code, db=self.db)
             axis = gare_axis if gare_axis else LogisticAxis(axis_code)
             is_manual_axis = True
         else:
-            detection = AxisAutoDetector.detect(dto.delivery_address)
+            detection = AxisAutoDetector.detect(dto.delivery_address, db=self.db)
             axis = detection.axis
             is_manual_axis = False
 
@@ -274,7 +274,7 @@ class ParcelUseCases:
             final_fee = (
                 dto.delivery_fee
                 if (dto.delivery_fee is not None and dto.delivery_fee > 0)
-                else AxisAutoDetector.detect_fee(dto.delivery_address)
+                else AxisAutoDetector.detect_fee(dto.delivery_address, db=self.db)
             )
             merchandise_amount = dto.merchandise_amount
 
@@ -307,7 +307,8 @@ class ParcelUseCases:
 
         # Auto-register unknown gare/cooperative in the referential
         from backend.app.infrastructure.persistence.models import PartnerORM
-        from backend.app.domain.services.axis_detector import normalize_text, GARE_KEYWORDS, GARE_ROUTIERE_TO_AXIS
+        from backend.app.domain.services.axis_detector import normalize_text
+        from backend.app.infrastructure.persistence.models import ZoneORM
         addr_lower = (dto.delivery_address or "").lower()
         if "gare" in addr_lower or "cooperative" in addr_lower or "coop" in addr_lower:
             # Extract potential gare name (simple heuristic: after "gare" keyword)
@@ -319,9 +320,11 @@ class ParcelUseCases:
                 if not existing:
                     # Determine axis from gare name or use detected axis
                     gare_axis = None
-                    for known_gare, ax in GARE_ROUTIERE_TO_AXIS.items():
+                    # Gares connues : zones de type « gare » du référentiel (base, pas de liste en dur)
+                    for known_zone in self.db.query(ZoneORM).filter(ZoneORM.type == "gare").all():
+                        known_gare = known_zone.nom
                         if normalize_text(gare_name) in normalize_text(known_gare) or normalize_text(known_gare) in normalize_text(gare_name):
-                            gare_axis = ax.value
+                            gare_axis = known_zone.axe.code if known_zone.axe else None
                             break
                     if not gare_axis:
                         gare_axis = axis.value
@@ -539,7 +542,7 @@ class ParcelUseCases:
 
         old_axis = parcel.axis.value
         axis_code = new_axis.strip()
-        gare_axis = get_axis_for_gare(axis_code)
+        gare_axis = get_axis_for_gare(axis_code, db=self.db)
         target_axis = gare_axis if gare_axis else LogisticAxis(axis_code)
         parcel.override_axis(target_axis)
 

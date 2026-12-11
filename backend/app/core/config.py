@@ -40,22 +40,48 @@ class Settings(BaseModel):
     COMPANY_WEBSITE: str = os.getenv("COMPANY_WEBSITE", "www.ariabox.mg")
     
     # Database
-    DATABASE_URL: str = os.getenv(
-        "DATABASE_URL",
-        "postgresql+psycopg://postgres:root@localhost:5432/tms_express_db"
-    )
+    # Aucun repli codé en dur : l'URL et la clé doivent venir de backend/.env ou de l'environnement
+    DATABASE_URL: str = os.getenv("DATABASE_URL", "")
     
     # Timezone & Locale
     TIMEZONE: str = os.getenv("TIMEZONE", "Indian/Antananarivo")  # GMT+3
     CURRENCY: str = os.getenv("CURRENCY", "MGA")
     
     # Security
-    SECRET_KEY: str = os.getenv("SECRET_KEY", "super-secret-tms-express-key-2026")
+    SECRET_KEY: str = os.getenv("SECRET_KEY", "")
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
-    # AI Vision & OCR (Gemini)
-    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
+    # Origines autorisées (séparées par des virgules). Ajouter ici l'adresse LAN du frontend, ex. http://192.168.x.x:3000
+    CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000")
+
+    @property
+    def cors_origin_list(self) -> list:
+        origins = [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        if "*" in origins:
+            raise RuntimeError("CORS_ORIGINS ne doit pas contenir '*' : listez les origines explicitement.")
+        return origins
+
+    # Extraction IA des bordereaux et colis (Claude, API Anthropic)
+    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+    CLAUDE_MODEL: str = os.getenv("CLAUDE_MODEL", "claude-opus-5-5")
+
+
+_MIN_SECRET_LENGTH = 32
+
+
+def _check_required_secrets(s: Settings) -> None:
+    """Refuse de démarrer sans secrets valides (plus de valeur de repli dans le code)."""
+    problems = []
+    if not s.DATABASE_URL.strip():
+        problems.append("DATABASE_URL")
+    if len(s.SECRET_KEY) < _MIN_SECRET_LENGTH:
+        problems.append(f"SECRET_KEY (au moins {_MIN_SECRET_LENGTH} caractères)")
+    if problems:
+        raise RuntimeError(
+            "Configuration manquante ou invalide : " + ", ".join(problems)
+            + ". Renseignez-les dans backend/.env ou dans les variables d'environnement."
+        )
 
 
 settings = Settings()
+_check_required_secrets(settings)

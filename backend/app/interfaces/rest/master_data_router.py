@@ -10,6 +10,7 @@ from backend.app.infrastructure.persistence.models import (
     AxisORM,
     CompanySettingsORM,
     LigneDestinationORM,
+    MotCleDetectionORM,
     PartnerORM,
     UserORM,
     VendorORM,
@@ -40,6 +41,8 @@ class ZoneDetailDTO(BaseModel):
     destinations: Optional[str] = None
     axe_id: Optional[int] = None
     axe_code: Optional[str] = None
+    # Villes desservies par la gare (table lignes_destinations), ex. ["Tamatave (Toamasina)", "Moramanga"]
+    villes: List[str] = []
 
 
 def _build_zone_dto(z: ZoneORM, axe: Optional[AxisORM] = None) -> ZoneDetailDTO:
@@ -141,7 +144,12 @@ class CreateVendorInputDTO(BaseModel):
 
 
 @router.get("/axes", response_model=List[AxisResponseDTO])
-def get_axes(type_axe: Optional[str] = None, actif: Optional[int] = 1, db: Session = Depends(get_db)):
+def get_axes(
+    type_axe: Optional[str] = None,
+    actif: Optional[int] = 1,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
     q = db.query(AxisORM)
     if actif is not None:
         q = q.filter(AxisORM.actif == actif)
@@ -166,6 +174,42 @@ def get_axes(type_axe: Optional[str] = None, actif: Optional[int] = 1, db: Sessi
     return results
 
 
+@router.get("/detection-config")
+def get_detection_config(
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
+    """Mots-clés et gares utilisés pour détecter l'axe et le tarif d'une adresse.
+
+    Lu par le frontend au chargement : aucune liste de détection n'est codée côté client.
+    """
+    cle_categorie = {
+        "GARE": "gare",
+        "URBAIN": "urbain",
+        "TARIF_5000": "tarif_5000",
+        "TARIF_4000": "tarif_4000",
+        "TARIF_3000": "tarif_3000",
+        "PROVINCE": "province",
+    }
+    config = {cle: [] for cle in cle_categorie.values()}
+    config["gares"] = []
+
+    codes_par_axe = {a.id: a.code for a in db.query(AxisORM).all()}
+    for row in db.query(MotCleDetectionORM).order_by(MotCleDetectionORM.id).all():
+        cle = cle_categorie.get(row.categorie)
+        if cle is None:
+            continue
+        if row.categorie in ("GARE", "URBAIN"):
+            config[cle].append({"axe_code": codes_par_axe.get(row.axe_id), "mot": row.mot})
+        else:
+            config[cle].append(row.mot)
+
+    for zone in db.query(ZoneORM).filter(ZoneORM.type == "gare").order_by(ZoneORM.id).all():
+        if zone.axe is not None:
+            config["gares"].append({"nom": zone.nom, "axe_code": zone.axe.code})
+    return config
+
+
 @router.get("/zones", response_model=List[ZoneDetailDTO])
 def get_zones(
     axe_id: Optional[int] = None,
@@ -173,6 +217,7 @@ def get_zones(
     type: Optional[str] = None,
     search: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     """Liste exhaustive des localités, quartiers, gares et coopératives avec leur axe urbain de rattachement."""
     q = db.query(ZoneORM).join(AxisORM, ZoneORM.axe_id == AxisORM.id).filter(AxisORM.actif == 1)
@@ -187,7 +232,22 @@ def get_zones(
         q = q.filter((ZoneORM.nom.ilike(term)) | (ZoneORM.destinations.ilike(term)))
     
     zones = q.order_by(ZoneORM.type.asc(), ZoneORM.nom.asc()).all()
-    return [_build_zone_dto(z) for z in zones]
+    villes_par_zone: dict[int, List[str]] = {}
+    if zones:
+        lignes = (
+            db.query(LigneDestinationORM)
+            .filter(LigneDestinationORM.zone_id.in_([z.id for z in zones]))
+            .order_by(LigneDestinationORM.destination.asc())
+            .all()
+        )
+        for ligne in lignes:
+            villes_par_zone.setdefault(ligne.zone_id, []).append(ligne.destination)
+    resultat = []
+    for z in zones:
+        dto = _build_zone_dto(z)
+        dto.villes = sorted(set(villes_par_zone.get(z.id, [])))
+        resultat.append(dto)
+    return resultat
 
 
 @router.post("/zones", response_model=ZoneDetailDTO, status_code=201)
@@ -416,7 +476,11 @@ def delete_axis(
 
 
 @router.get("/partners", response_model=List[PartnerResponseDTO])
-def get_partners(type: Optional[str] = None, db: Session = Depends(get_db)):
+def get_partners(
+    type: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
     q = db.query(PartnerORM).filter(PartnerORM.actif == 1)
     if type:
         q = q.filter(PartnerORM.type == type)
@@ -434,7 +498,11 @@ def get_partners(type: Optional[str] = None, db: Session = Depends(get_db)):
 
 
 @router.get("/vendors", response_model=List[VendorResponseDTO])
-def get_vendors(type_expediteur: Optional[str] = None, db: Session = Depends(get_db)):
+def get_vendors(
+    type_expediteur: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
     q = db.query(VendorORM).filter(VendorORM.actif == 1)
     if type_expediteur:
         q = q.filter(VendorORM.type_expediteur == type_expediteur)
@@ -456,7 +524,11 @@ def get_vendors(type_expediteur: Optional[str] = None, db: Session = Depends(get
 
 
 @router.post("/vendors", response_model=VendorResponseDTO, status_code=201)
-def create_vendor(data: CreateVendorInputDTO, db: Session = Depends(get_db)):
+def create_vendor(
+    data: CreateVendorInputDTO,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
     v = VendorORM(
         nom=data.nom,
         type_expediteur=data.type_expediteur,
@@ -485,7 +557,12 @@ def create_vendor(data: CreateVendorInputDTO, db: Session = Depends(get_db)):
 
 
 @router.patch("/vendors/{vendor_id}", response_model=VendorResponseDTO)
-def update_vendor(vendor_id: int, data: UpdateVendorInputDTO, db: Session = Depends(get_db)):
+def update_vendor(
+    vendor_id: int,
+    data: UpdateVendorInputDTO,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
     v = db.query(VendorORM).filter(VendorORM.id == vendor_id).first()
     if not v:
         from fastapi import HTTPException
@@ -526,7 +603,11 @@ def update_vendor(vendor_id: int, data: UpdateVendorInputDTO, db: Session = Depe
 
 
 @router.post("/partners", response_model=PartnerResponseDTO, status_code=201)
-def create_partner(data: CreatePartnerInputDTO, db: Session = Depends(get_db)):
+def create_partner(
+    data: CreatePartnerInputDTO,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
+):
     p = PartnerORM(
         nom=data.nom,
         contact=data.contact,
@@ -547,7 +628,12 @@ def create_partner(data: CreatePartnerInputDTO, db: Session = Depends(get_db)):
 
 
 @router.put("/partners/{partner_id}", response_model=PartnerResponseDTO)
-def update_partner(partner_id: int, data: CreatePartnerInputDTO, db: Session = Depends(get_db)):
+def update_partner(
+    partner_id: int,
+    data: CreatePartnerInputDTO,
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["SUPERVISEUR", "SUPER_ADMIN"])),
+):
     p = db.query(PartnerORM).filter(PartnerORM.id == partner_id).first()
     if not p:
         raise HTTPException(status_code=404, detail="Partenaire introuvable")
@@ -693,7 +779,10 @@ class UpdateCompanySettingsInputDTO(BaseModel):
 
 
 @router.get("/company-settings", response_model=CompanySettingsDTO)
-def get_company_settings(db: Session = Depends(get_db)):
+def get_company_settings(
+    db: Session = Depends(get_db),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
+):
     """Récupère les informations dynamiques de l'entreprise et de l'application."""
     cs = db.query(CompanySettingsORM).first()
     if not cs:

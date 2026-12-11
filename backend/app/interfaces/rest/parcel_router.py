@@ -61,7 +61,7 @@ def list_parcels(
     flux_type: Optional[str] = None,
     receptionniste_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     # Les agents de quai peuvent voir les colis entre agents sur l'ensemble du Hub
     # La traçabilité détaillée (qui a créé, qui a modifié, dernière action) est enregistrée dans l'historique
@@ -81,7 +81,7 @@ def list_parcels(
 def get_parcel(
     parcel_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     use_cases = ParcelUseCases(db)
     parcel = use_cases.get_parcel(parcel_id)
@@ -94,7 +94,7 @@ def get_parcel(
 def get_parcel_history(
     parcel_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     """Historique complet et audit de traçabilité d'un colis (qui a fait quoi sur ce flux)."""
     use_cases = ParcelUseCases(db)

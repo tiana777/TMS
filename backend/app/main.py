@@ -1,9 +1,10 @@
 """Main FastAPI application integrating REST API and Strawberry GraphQL."""
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from strawberry.fastapi import GraphQLRouter
 from backend.app.core.config import settings
+from backend.app.infrastructure.security.auth import get_current_user
 from backend.app.interfaces.graphql.schema import schema
 from backend.app.interfaces.rest.auth_router import router as auth_router
 from backend.app.interfaces.rest.courier_router import router as courier_router
@@ -23,8 +24,9 @@ app = FastAPI(
 # CORS configuration for Next.js frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origin_list,
+    # L'authentification passe par l'en-tête Authorization (pas de cookie) : pas besoin d'identifiants CORS
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -40,8 +42,14 @@ app.include_router(payout_router, prefix=settings.API_V1_STR)
 app.include_router(ai_vision_router, prefix=settings.API_V1_STR)
 
 # Mount Strawberry GraphQL
-graphql_app = GraphQLRouter(schema)
-app.include_router(graphql_app, prefix="/graphql")
+async def get_graphql_context(user=Depends(get_current_user)):
+    """Expose l'utilisateur authentifié (JWT) aux résolveurs, qui contrôlent son rôle."""
+    return {"user": user}
+
+
+graphql_app = GraphQLRouter(schema, context_getter=get_graphql_context)
+# GraphQL : token JWT obligatoire (même règle que les routes REST)
+app.include_router(graphql_app, prefix="/graphql", dependencies=[Depends(get_current_user)])
 
 
 @app.get("/health", tags=["Monitoring"])

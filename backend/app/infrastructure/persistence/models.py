@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     Text,
     Index,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
 from backend.app.infrastructure.database.connection import Base
@@ -117,6 +118,23 @@ class LigneDestinationORM(Base):
     description = Column(Text, nullable=True)
 
     zone = relationship("ZoneORM", back_populates="lignes_destinations")
+
+
+class MotCleDetectionORM(Base):
+    """Mots-clés utilisés par le détecteur d'axe et de tarif (remplace les listes en dur).
+
+    categorie : GARE (mot -> axe), URBAIN (quartier -> axe), TARIF_5000 / TARIF_4000 / TARIF_3000
+    (mot -> tarif ; axe_id vide). L'ordre de détection suit l'ordre d'insertion (id).
+    """
+
+    __tablename__ = "mots_cles_detection"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    categorie = Column(String(20), nullable=False, index=True)
+    axe_id = Column(Integer, ForeignKey("axes.id"), nullable=True, index=True)
+    mot = Column(String(120), nullable=False)
+
+    __table_args__ = (UniqueConstraint("categorie", "mot", name="uq_mot_cle_categorie_mot"),)
 
 
 class PartnerORM(Base):

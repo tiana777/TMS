@@ -1,6 +1,5 @@
 """Database initialization and master data seeding according to CDC sections 3, 5, 6 & 12."""
 
-import hashlib
 from sqlalchemy import text
 from backend.app.infrastructure.database.connection import Base, engine, SessionLocal
 from backend.app.infrastructure.persistence.models import (
@@ -12,11 +11,8 @@ from backend.app.infrastructure.persistence.models import (
     VendorPayoutORM,
     ZoneORM,
 )
-
-
-def hash_password(password: str) -> str:
-    """Simple secure SHA-256 hash for seed demonstration."""
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+# Même fonction que l'API (PBKDF2 salé) : une seule implémentation de hachage
+from backend.app.infrastructure.security.auth import hash_password
 
 
 def seed_master_data():
@@ -133,6 +129,10 @@ def seed_master_data():
         apply_real_axes_migration()
         print("Real operational axes and zones seeded.")
 
+        # 2b. Mots-clés de détection d'axe et de tarif (données dans la base, pas dans le code)
+        from backend.app.infrastructure.database.seed_mots_cles import seed_mots_cles_detection
+        print(f"Mots-clés de détection ajoutés : {seed_mots_cles_detection(session)}")
+
         # 3. Seed Partners (Gares & Cooperatives)
         if not session.query(PartnerORM).first():
             print("Seeding partner stations and cooperatives...")
@@ -143,13 +143,6 @@ def seed_master_data():
                     contact="034 00 111 22",
                     type="GARE",
                     gare_rattachement="Ambodivona",
-                    actif=1,
-                ),
-                PartnerORM(
-                    nom="Gare Routière Fasan'ny Karana",
-                    contact="032 00 222 33",
-                    type="GARE",
-                    gare_rattachement="Fasan'ny Karana",
                     actif=1,
                 ),
                 PartnerORM(
@@ -165,13 +158,6 @@ def seed_master_data():
                     contact="032 11 025 00",
                     type="COOPERATIVE",
                     gare_rattachement="Ambodivona",
-                    actif=1,
-                ),
-                PartnerORM(
-                    nom="Kofmad Transport",
-                    contact="034 22 555 88",
-                    type="COOPERATIVE",
-                    gare_rattachement="Fasan'ny Karana",
                     actif=1,
                 ),
                 PartnerORM(

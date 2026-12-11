@@ -23,7 +23,7 @@ router = APIRouter(prefix="/disputes", tags=["Litiges & Dettes Livreurs"])
 def list_disputes(
     courier_id: Optional[int] = None,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["RECEPTIONNISTE", "SUPERVISEUR", "SUPER_ADMIN"])),
 ):
     repo = PostgresDisputeRepository(db)
     use_cases = DisputeUseCases(db)

@@ -242,7 +242,6 @@ REAL_URBAN_AXES_DATA = {
             ("Imerimanjaka Bypass", 5000),
             ("Ambohijanaka", 5000),
             ("Soavina", 5000),
-            ("Fasan'ny karana", 3000),
             ("Bypass Gazety", 4000),
             ("Bypass Iavoloha", 4000),
             ("Tongarivo", 4000),
@@ -334,45 +333,6 @@ REAL_URBAN_GARES_DATA = [
         "destinations": "RN2 Est Tamatave Express",
         "lignes": [
             {"destination": "Tamatave", "corridor": "RN2 Express", "desc": "Transport rapide"},
-        ],
-    },
-    # AXE_IAVOLOHA (RN7 Sud & Atsimondrano)
-    {
-        "axe": "AXE_IAVOLOHA",
-        "nom": "Gare Routière Fasan'ny Karana",
-        "type": "gare",
-        "parent": "Fasan'ny karana",
-        "tarif": 3000,
-        "destinations": "RN7 Sud (Antsirabe, Ambositra, Fianarantsoa, Toliara, Ihosy...)",
-        "lignes": [
-            {"destination": "Antsirabe", "corridor": "RN7 Sud", "desc": "Liaison Vakinankaratra"},
-            {"destination": "Fianarantsoa", "corridor": "RN7 Sud", "desc": "Liaison Haute Matsiatra"},
-            {"destination": "Ambositra", "corridor": "RN7 Sud", "desc": "Liaison Amoron'i Mania"},
-            {"destination": "Toliara (Tuléar)", "corridor": "RN7 Sud", "desc": "Liaison Grand Sud"},
-            {"destination": "Ihosy", "corridor": "RN7 Sud", "desc": "Liaison Ihorombe"},
-        ],
-    },
-    {
-        "axe": "AXE_IAVOLOHA",
-        "nom": "Soatrans Fasan'ny Karana",
-        "type": "cooperative",
-        "parent": "Fasan'ny karana",
-        "tarif": 3000,
-        "destinations": "RN7 Sud (Antsirabe, Fianarantsoa)",
-        "lignes": [
-            {"destination": "Antsirabe", "corridor": "RN7 Sud", "desc": "Ligne régulière"},
-            {"destination": "Fianarantsoa", "corridor": "RN7 Sud", "desc": "Ligne régulière"},
-        ],
-    },
-    {
-        "axe": "AXE_IAVOLOHA",
-        "nom": "Kofmad Fasan'ny Karana",
-        "type": "cooperative",
-        "parent": "Fasan'ny karana",
-        "tarif": 3000,
-        "destinations": "RN7 Sud (Antsirabe)",
-        "lignes": [
-            {"destination": "Antsirabe", "corridor": "RN7 Sud", "desc": "Ligne régionale"},
         ],
     },
     # AXE_ITAOSY (67Ha, Itaosy & Ouest)
@@ -622,7 +582,7 @@ def apply_real_axes_migration(seed_samples: bool = False):
             ).all()
             reclassified_count = 0
             for p in parcels:
-                detected = AxisAutoDetector.detect(p.lieu_detail or "")
+                detected = AxisAutoDetector.detect(p.lieu_detail or "", db=session)
                 p.axe = detected.axis.value
                 reclassified_count += 1
             session.commit()

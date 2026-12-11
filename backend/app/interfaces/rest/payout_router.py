@@ -21,7 +21,7 @@ router = APIRouter(prefix="/payouts", tags=["Reversements & Relevés Cybermarcha
 def get_pending_payouts(
     vendor_id: Optional[int] = Query(None, description="Filtrer par donneur d'ordre"),
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN"])),
 ):
     """Calcule les montants en attente de reversement aux vendeurs (colis livrés & encaissés non encore reversés)."""
     use_cases = PayoutUseCases(db)
@@ -32,7 +32,7 @@ def get_pending_payouts(
 def get_pending_payout_for_vendor(
     vendor_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN"])),
 ):
     """Détail des colis et montants exigibles pour un donneur d'ordre spécifique."""
     use_cases = PayoutUseCases(db)
@@ -49,7 +49,7 @@ def get_pending_payout_for_vendor(
 def create_payout(
     dto: CreatePayoutDTO,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN"])),
 ):
     """Émet et valide un bordereau officiel de reversement financier avec verrouillage comptable des colis (CDC §13.3)."""
     if current_user.role not in ["SUPER_ADMIN"]:
@@ -71,7 +71,7 @@ def create_payout(
 def get_all_payouts(
     vendor_id: Optional[int] = Query(None, description="Filtrer par donneur d'ordre"),
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN"])),
 ):
     """Historique des bordereaux de reversement émis."""
     use_cases = PayoutUseCases(db)
@@ -82,7 +82,7 @@ def get_all_payouts(
 def get_payout_by_id(
     payout_id: int,
     db: Session = Depends(get_db),
-    current_user: UserORM = Depends(get_current_user),
+    current_user: UserORM = Depends(require_roles(["SUPER_ADMIN"])),
 ):
     """Récupère un bordereau officiel de reversement complet par son identifiant unique."""
     try:

@@ -11,8 +11,8 @@ from backend.app.core.config import settings
 def get_safe_engine(raw_url: str):
     clean_url = (raw_url or "").strip().strip('"').strip("'")
     if not clean_url:
-        clean_url = "postgresql+psycopg://postgres:root@localhost:5432/tms_express_db"
-    elif "://" not in clean_url:
+        raise RuntimeError("DATABASE_URL non défini : renseignez-le dans backend/.env.")
+    if "://" not in clean_url:
         clean_url = f"postgresql+psycopg://postgres:{clean_url}@localhost:5432/tms_express_db"
 
     try:

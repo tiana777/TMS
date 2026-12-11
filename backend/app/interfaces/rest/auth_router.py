@@ -17,6 +17,7 @@ from backend.app.infrastructure.security.auth import (
     create_access_token,
     get_current_user,
     hash_password,
+    needs_rehash,
     require_roles,
     verify_password,
 )
@@ -47,6 +48,11 @@ def login(dto: LoginRequestDTO, db: Session = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Accès non autorisé : les livreurs ne peuvent pas se connecter à l'application web de gestion.",
         )
+
+    # Migration : un ancien hachage SHA-256 est recalculé au premier login réussi
+    if needs_rehash(user.mot_de_passe_hash):
+        user.mot_de_passe_hash = hash_password(dto.password)
+        db.commit()
 
     token = create_access_token({"sub": user.id, "role": user.role, "username": user.username, "assigned_flux": user.assigned_flux})
     return TokenResponseDTO(
