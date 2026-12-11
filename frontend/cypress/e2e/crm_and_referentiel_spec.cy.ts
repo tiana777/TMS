@@ -32,7 +32,7 @@ describe("Écran 09 : CRM Expéditeurs & Écran 10 : Référentiel Logistique - 
       id: 2,
       code: "AXE_PROVINCE",
       libelle: "AXE PROVINCES & GARES ROUTIÈRES",
-      zones: ["Gare Ambodivona", "Gare Fasan'ny Karana", "Gare Andohatapenaka"],
+      zones: ["Gare Ambodivona", "Gare Andohatapenaka"],
     },
   ];
 

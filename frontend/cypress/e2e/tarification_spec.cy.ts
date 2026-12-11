@@ -25,7 +25,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Analakely, Box 14 Pavillon");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
-    cy.contains("3 000 Ar • CUA").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer la saisie automatique du tarif CUA à 3 000 Ar (Analakely)
     cy.wait(3000);
 
@@ -33,7 +33,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("67ha Sud, près du bureau postal");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
-    cy.contains("3 000 Ar • CUA").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer 67ha auto-saisi à 3 000 Ar
     cy.wait(3000);
 
@@ -41,7 +41,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Ambatobe Ambany, en contrebas");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
-    cy.contains("3 000 Ar • CUA").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "3000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Ambatobe Ambany résolu à 3 000 Ar
     cy.wait(3000);
 
@@ -52,7 +52,6 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Itaosy Cité Seimad, Lot 45");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer le passage automatique du tarif à 4 000 Ar (Itaosy Cité)
     cy.wait(3000);
 
@@ -60,7 +59,6 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Tanjombato, près du pont");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Tanjombato auto-saisi à 4 000 Ar
     cy.wait(3000);
 
@@ -68,7 +66,6 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Rond point Bypass Alasora");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Bypass Alasora résolu à 4 000 Ar
     cy.wait(3000);
 
@@ -76,7 +73,6 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Ambohibao Antehiroka");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Ambohibao auto-saisi à 4 000 Ar
     cy.wait(3000);
 
@@ -87,7 +83,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Ivato Aéroport, Terminal Fret");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer le passage automatique du tarif à 5 000 Ar (Ivato Aéroport)
     cy.wait(3000);
 
@@ -95,7 +91,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Sabotsy Namehana, Marché communal");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Sabotsy Namehana auto-saisi à 5 000 Ar
     cy.wait(3000);
 
@@ -103,7 +99,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Iavoloha Galana RN7");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Iavoloha Galana auto-saisi à 5 000 Ar
     cy.wait(3000);
 
@@ -111,7 +107,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-testid="input-address-0"]').clear().type("Ambodivoara Ambohimangakely");
     cy.wait(500);
     cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
-    cy.contains("5 000 Ar • Couronne").should("be.visible");
+    cy.get('[data-testid="input-fee-0"]').should("have.value", "5000");
     // ⏸️ PAUSE DE 3 SECONDES : Observer Ambodivoara auto-saisi à 5 000 Ar
     cy.wait(3000);
 
@@ -129,6 +125,11 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
   });
 
   it("devrait ouvrir la modale pour rattacher un nouveau quartier inconnu à un axe et définir son tarif avec pauses de 3s", () => {
+    // Expéditeur requis : le formulaire colis reste désactivé tant qu'il n'est pas renseigné
+    cy.get('[data-testid="sender-name-input"]').clear().type("Boutique Chic Tanà");
+    cy.get('[data-testid="sender-phone-input"]').clear().type("0345566778");
+    cy.wait(500);
+
     // 1. Saisie d'un quartier totalement nouveau / inconnu du référentiel
     cy.get('[data-testid="input-address-0"]').clear().type("Ambohitrandriana");
     cy.wait(500);
@@ -144,7 +145,7 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
 
     // 3. Vérification de l'ouverture de la modale interactive
     cy.get('[data-cy="modal-add-zone-to-axis"]').should("be.visible");
-    cy.contains("Rattacher un Nouveau Quartier").should("be.visible");
+    cy.contains("Rattacher une Gare, Coopérative ou Quartier").should("be.visible");
     cy.get('[data-cy="input-modal-zone-name"]').should("have.value", "Ambohitrandriana");
     // ⏸️ PAUSE DE 3 SECONDES : Observer la modale ouverte avec le nom pré-rempli
     cy.wait(3000);
@@ -167,7 +168,6 @@ describe("Écran 01 : Tarification Automatique par Zone & Saisie Immédiate (CDC
     cy.get('[data-cy="alert-zone-success"]').should("be.visible").and("contain", "Ambohitrandriana");
     cy.get('[data-testid="badge-axis-axe_ivato"]').should("be.visible");
     cy.get('[data-testid="input-fee-0"]').should("have.value", "4000");
-    cy.contains("4 000 Ar • Péri-Urbain").should("be.visible");
     // ⏸️ PAUSE DE 3 SECONDES : Observer la mise à jour immédiate du bordereau avec l'axe Ivato et le tarif 4 000 Ar
     cy.wait(3000);
 

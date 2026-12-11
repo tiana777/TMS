@@ -252,7 +252,7 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
   const mockAxes = [
     { id: 1, code: "AXE_CENTRE_1", libelle: "Axe Centre Ville 1 (Hyper-Centre & Analakely)", zones: ["Analakely", "Ambohijatovo"] },
     { id: 2, code: "AXE_ITAOSY", libelle: "Axe Itaosy (67Ha, Itaosy & Ouest)", zones: ["67ha", "Itaosy Cité", "Bemasoandro"] },
-    { id: 8, code: "AXE_PROVINCE", libelle: "AXE PROVINCES & GARES ROUTIÈRES", zones: ["Gare Ambodivona", "Gare Fasan'ny Karana", "Gare Andohatapenaka"] },
+    { id: 8, code: "AXE_PROVINCE", libelle: "AXE PROVINCES & GARES ROUTIÈRES", zones: ["Gare Ambodivona", "Gare Andohatapenaka"] },
   ];
 
   const mockPartners = [

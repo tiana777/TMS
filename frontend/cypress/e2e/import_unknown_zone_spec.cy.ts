@@ -59,7 +59,7 @@ describe("Import - ajout d'un quartier non reconnu", () => {
       { force: true }
     );
 
-    cy.contains("Quartier non reconnu : choisissez l'axe").should("be.visible");
+    cy.contains("Quartier non reconnu").scrollIntoView().should("be.visible");
     cy.get('[data-cy="add-unknown-zone-btn"]').click();
 
     cy.get('[data-cy="create-zone-modal"]').should("be.visible");

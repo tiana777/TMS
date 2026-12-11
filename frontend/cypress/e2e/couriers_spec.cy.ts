@@ -10,12 +10,8 @@ describe("Écran 04 : Gestion de la Flotte & Livreurs (CDC 11.5) - RBAC & Logiqu
         body: { id: 1, max_parcels: Number(request.body?.max_parcels || 20) },
       });
     }).as("adjustCourierCapacity");
-    cy.intercept("POST", "**/api/v1/couriers", (request) => {
-      request.reply({
-        statusCode: 201,
-        body: { id: 99, ...request.body, active: true },
-      });
-    }).as("createCourier");
+    // Pas d'interception du POST /couriers : le livreur créé en test 2 doit réellement
+    // exister en base (base de test) pour apparaître dans la liste rechargée.
     // Start by default as Superviseur
     cy.visit("/couriers", {
       onBeforeLoad(win) {

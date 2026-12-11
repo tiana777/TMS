@@ -48,10 +48,8 @@ describe("Import CSV/Excel - Colonnes COD, Fee et Axe éditables (Priorité 10)"
       // Modifier cod et fee manuellement
       cy.get('input[type="number"]').eq(0).type("{selectall}25000");
       cy.get('input[type="number"]').eq(1).type("{selectall}5000");
-      cy.get("td").last().should(($el) => {
-        const text = $el.text().replace(/\s+/g, " ").trim();
-        expect(text).to.contain("30 000 Ar");
-      });
+      // Le total à encaisser est dans une cellule de la ligne (pas forcément la dernière)
+      cy.contains("td", /30\s*000\s*Ar/).should("exist");
     });
 
     // Valider l'importation et vérifier le payload envoyé

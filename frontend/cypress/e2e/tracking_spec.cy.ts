@@ -412,14 +412,13 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.get('[data-cy="modal-deliver"]').should("be.visible");
     cy.get('[data-cy="modal-deliver"]').within(() => {
       cy.contains("50 000 Ar").should("be.visible");
-      // Sélectionner Telma MVola
-      cy.get('[data-cy="payment-method-mvola"]').click();
+      // Encaissement par le livreur : espèces uniquement (pas de mobile money côté livreur)
       cy.get('[data-cy="btn-confirm-deliver"]').click();
     });
 
     cy.wait("@deliverParcel").its("request.body").should((body) => {
       expect(body.status).to.equal("LIVRE_ENCAISSE");
-      expect(body.payment_method).to.equal("MVOLA");
+      expect(body.payment_method).to.equal("ESPECES");
     });
 
     // Vérifier la bannière et le badge mis à jour
@@ -428,7 +427,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       .and("contain", "Pointage validé");
     cy.get('[data-cy="parcel-row-301"]').within(() => {
       cy.contains("Livré & Encaissé").should("be.visible");
-      cy.contains("Encaissé via MVOLA").should("be.visible");
+      cy.contains("Encaissé via ESPECES").should("be.visible");
     });
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer le statut Livré & Encaissé (MVOLA)
@@ -669,6 +668,8 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
 
     // Ouvrir la modale d'encaissement sur le colis 301
     cy.get('[data-cy="btn-deliver-301"]').should("be.visible").click();
+    // Le mobile money n'existe que pour un encaissement au siège ou chez le vendeur (pas par le livreur)
+    cy.get('[data-cy="collection-location-siege"]').click();
     cy.get('[data-cy="payment-method-mvola"]').click();
 
     // La boîte de vérification Mobile Money s'affiche
@@ -749,7 +750,7 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.get('[data-cy="modal-deliver"]').should("be.visible");
     cy.get('[data-cy="modal-deliver"]').within(() => {
       cy.contains("Validation d'Encaissement").should("be.visible");
-      cy.get('[data-cy="payment-method-especes"]').click();
+      // Encaissement par le livreur : espèces envoyées automatiquement, pas de choix de mode
       cy.get('[data-cy="btn-confirm-deliver"]').click();
     });
 

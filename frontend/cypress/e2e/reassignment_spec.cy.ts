@@ -103,30 +103,32 @@ describe("Habilitations RBAC & Réassignation de Colis (Écrans 03, 04, 05) - Te
     }).as("getTrackingParcels");
   });
 
-  it("1. Devrait basculer entre les profils RBAC (Réceptionniste, Superviseur, Super Admin)", () => {
-    cy.visit("/dispatch");
+  it("1. Le rôle affiché dans l'en-tête suit le profil de l'utilisateur connecté (Réceptionniste puis Super Admin)", () => {
+    // Le rôle vient de l'utilisateur authentifié (/auth/me) : il n'existe plus de bascule de rôle côté client.
+    cy.visit("/dispatch", {
+      onBeforeLoad(win) {
+        win.localStorage.setItem("tms_user_role", "RECEPTIONNISTE");
+      },
+    });
     cy.wait("@getCouriers");
 
-    // Open Role Switcher Dropdown
+    cy.get('[data-cy="active-role-badge"]').should("contain", "Agent Quai");
     cy.get('[data-cy="role-switcher-btn"]').click();
     cy.get('[data-cy="role-switcher-dropdown"]').should("be.visible");
+    cy.get('[data-cy="select-role-receptionniste"]').should("not.exist");
 
-    // Select RECEPTIONNISTE
-    cy.get('[data-cy="select-role-receptionniste"]').click();
-    cy.get('[data-cy="active-role-badge"]').should("contain", "Accueil Hub");
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem("tms_user_role")).to.eq("RECEPTIONNISTE");
+    // ⏸️ PAUSE DE 3 SECONDES : Observer le profil Réceptionniste
+    cy.wait(3000);
+
+    cy.visit("/dispatch", {
+      onBeforeLoad(win) {
+        win.localStorage.setItem("tms_user_role", "SUPER_ADMIN");
+      },
     });
+    cy.wait("@getCouriers");
+    cy.get('[data-cy="active-role-badge"]').should("contain", "Super Admin");
 
-    // Select SUPER_ADMIN
-    cy.get('[data-cy="role-switcher-btn"]').click();
-    cy.get('[data-cy="select-role-super_admin"]').click();
-    cy.get('[data-cy="active-role-badge"]').should("contain", "Super-Privilège");
-    cy.window().then((win) => {
-      expect(win.localStorage.getItem("tms_user_role")).to.eq("SUPER_ADMIN");
-    });
-
-    // ⏸️ PAUSE DE 3 SECONDES : Observer le changement dynamique de rôle RBAC (Super Admin)
+    // ⏸️ PAUSE DE 3 SECONDES : Observer le profil Super Admin
     cy.wait(3000);
   });
 
@@ -262,9 +264,14 @@ describe("Habilitations RBAC & Réassignation de Colis (Écrans 03, 04, 05) - Te
       .and("contain", "Seul le Super Admin est habilité");
     cy.get('[data-cy="modal-reassign"]').should("not.exist");
 
-    // Switch role to SUPER_ADMIN via header
-    cy.get('[data-cy="role-switcher-btn"]').click();
-    cy.get('[data-cy="select-role-super_admin"]').click();
+    // Le profil Super Admin est celui de l'utilisateur connecté : on recharge la page avec ce profil
+    cy.visit("/tracking", {
+      onBeforeLoad(win) {
+        win.localStorage.setItem("tms_user_role", "SUPER_ADMIN");
+      },
+    });
+    cy.wait("@getTrackingParcels");
+    cy.wait("@getCouriers");
 
     // Now reassign button has Urgence title and allows modal opening
     cy.get('[data-cy="btn-reassign-202"]').should("contain", "👑 Urgence");

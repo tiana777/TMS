@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { gareFiltersFromZones, gareAxisOptions, GareFilter, ZoneGare } from "@/lib/gares";
 import Link from "next/link";
 import {
   Truck,
@@ -46,21 +47,11 @@ import {
   updateParcelContact,
   fetchUsers,
   fetchPartners,
+  fetchMasterZones,
 } from "@/lib/api";
 import { Courier, LogisticAxis, Parcel, Tour, UserItem } from "@/types";
 import { getTodayDateString } from "@/lib/date";
 
-const DEFAULT_GARE_FILTERS = [
-  { id: "ALL", label: "Toutes les Gares", short: "Toutes Gares", keywords: [] as string[] },
-  { id: "Ambodivona", label: "Gare Ambodivona / Ambodivoina (Cotisse, Trans Texpress) → RN2 Est / Toamasina", short: "Ambodivona", keywords: ["ambodivona", "ambodivoina", "cotisse", "trans texpress", "toamasina", "tamatave"] },
-  { id: "Andohatapenaka", label: "Gare Andohatapenaka / Maki (Besady) → RN4 Nord-Ouest / Mahajanga", short: "Andohatapenaka", keywords: ["andohatapenaka", "maki", "besady", "mahajanga", "majunga"] },
-  { id: "Anosibe", label: "Gare Anosibe → Ampitatafika", short: "Anosibe", keywords: ["anosibe"] },
-  { id: "Ampasapito", label: "Gare Ampasapito → Ambohimangakely", short: "Ampasapito", keywords: ["ampasapito"] },
-  { id: "Andranobevava", label: "Gare Andranobevava → Sabotsy Namehana", short: "Andranobevava", keywords: ["andranobevava"] },
-  { id: "Behoririka", label: "Gare Behoririka → Centre Ville 1", short: "Behoririka", keywords: ["behoririka"] },
-  { id: "Anosizato", label: "Gare Anosizato → Ampitatafika", short: "Anosizato", keywords: ["anosizato"] },
-  { id: "Amoronakona", label: "Gare Amoronakona → Alasora", short: "Amoronakona", keywords: ["amoronakona"] },
-];
 
 export default function DispatchProvincePage() {
   const [activeTab, setActiveTab] = useState<"dispatch" | "roadmaps">("dispatch");
@@ -69,7 +60,8 @@ export default function DispatchProvincePage() {
   // Master data
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [receptionists, setReceptionists] = useState<UserItem[]>([]);
-  const [gareFilters, setGareFilters] = useState(DEFAULT_GARE_FILTERS);
+  const [gareFilters, setGareFilters] = useState<GareFilter[]>(gareFiltersFromZones([]));
+  const [zonesGaresState, setZonesGaresState] = useState<ZoneGare[]>([]);
 
   const receptionistFilters = [
     { id: "ALL", label: "Tous les Agents Référents (Vue Direction)", short: "Tous les Agents", icon: "👥" },
@@ -174,17 +166,22 @@ export default function DispatchProvincePage() {
 
   const loadData = async () => {
     try {
-      const [couriersList, pAxes, uList, partnersList] = await Promise.all([
+      const [couriersList, pAxes, uList, partnersList, zonesGares] = await Promise.all([
         fetchCouriers(),
         fetchAxes("PROVINCE").catch(() => []),
         fetchUsers("RECEPTIONNISTE", false),
         fetchPartners().catch(() => []),
+        fetchMasterZones({ type: "gare" }).catch(() => []),
       ]);
       setCouriers(couriersList);
       if (Array.isArray(pAxes)) {
         setProvinceAxes(pAxes);
       }
       setReceptionists(uList);
+      // Filtres gares = référentiel ; les coopératives (partenaires) enrichissent les mots-clés ci-dessous
+      const dynamicFilters = gareFiltersFromZones(Array.isArray(zonesGares) ? zonesGares : []);
+      setZonesGaresState(Array.isArray(zonesGares) ? zonesGares : []);
+      setGareFilters([...dynamicFilters]);
 
       if (Array.isArray(partnersList) && partnersList.length > 0) {
         const gareMap = new Map<string, string[]>();
@@ -200,7 +197,6 @@ export default function DispatchProvincePage() {
           }
         });
 
-        const dynamicFilters = [...DEFAULT_GARE_FILTERS];
         gareMap.forEach((coops, gareName) => {
           const existing = dynamicFilters.find(
             (f) => f.id.toLowerCase() === gareName.toLowerCase() || gareName.toLowerCase().includes(f.id.toLowerCase())
@@ -213,10 +209,11 @@ export default function DispatchProvincePage() {
               label: `Gare ${gareName}`,
               short: gareName,
               keywords: [gareName.toLowerCase(), ...coops],
+              axeCode: null,
             });
           }
         });
-        setGareFilters(dynamicFilters);
+        setGareFilters([...dynamicFilters]);
       }
     } catch (e) {
       console.error("Error loading data", e);
@@ -525,7 +522,7 @@ export default function DispatchProvincePage() {
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Gestion exclusive des dépôts en gares routières d&apos;Antananarivo (Ambodivona, Fasan&apos;ny Karana, Andohatapenaka).
+            Gestion exclusive des dépôts en gares routières d&apos;Antananarivo (Ambodivona, Andohatapenaka).
           </p>
         </div>
 
@@ -1436,17 +1433,18 @@ export default function DispatchProvincePage() {
                   <option value="AXE_IAVOLOHA">8. Axe Iavoloha (RN7 Sud & Tanjombato)</option>
                   <option value="AXE_ALASORA">9. Axe Alasora (Mandroseza & By-pass)</option>
                 </optgroup>
-                <optgroup label="🏢 Gares Routières d'Antananarivo (➔ 9 Axes Urbains)">
-                  <option value="AXE_CENTRE_2">🏢 Gare Ambodivona ➔ Axe Centre Ville 2 (RN2 Est - Tamatave)</option>
-                  <option value="AXE_AMBOHIMANGAKELY">🏢 Gare Ampasapito ➔ Axe Ambohimangakely</option>
-                  <option value="AXE_SABOTSY_NAMEHANA">🏢 Gare Andranobevava ➔ Axe Sabotsy Namehana (RN3 Nord)</option>
-                  <option value="AXE_AMPITATAFIKA">🏢 Gare Anosibe ➔ Axe Ampitatafika</option>
-                  <option value="AXE_IAVOLOHA">🏢 Gare Ankadimbahoaka ➔ Axe Iavoloha (RN7 Sud)</option>
-                  <option value="AXE_CENTRE_1">🏢 Gare Behoririka ➔ Axe Centre Ville 1</option>
-                  <option value="AXE_ITAOSY">🏢 Gare Andohatapenaka (Maki) ➔ Axe Itaosy (RN4 Ouest - Majunga)</option>
-                  <option value="AXE_AMPITATAFIKA">🏢 Gare Anosizato ➔ Axe Ampitatafika (RN1)</option>
-                  <option value="AXE_ALASORA">🏢 Gare Amoronakona ➔ Axe Alasora (By-pass / Est)</option>
-                </optgroup>
+                {/* Une gare dont l'axe figure déjà dans le groupe urbain n'ajoute rien : pas de valeur en double */}
+                {gareAxisOptions(zonesGaresState)
+                  .filter((o) => !["AXE_CENTRE_1", "AXE_CENTRE_2", "AXE_ITAOSY", "AXE_AMPITATAFIKA", "AXE_AMBOHIMANGAKELY", "AXE_SABOTSY_NAMEHANA", "AXE_IVATO", "AXE_IAVOLOHA", "AXE_ALASORA"].includes(o.value))
+                  .length > 0 && (
+                  <optgroup label="🏢 Gares Routières (référentiel)">
+                    {gareAxisOptions(zonesGaresState)
+                      .filter((o) => !["AXE_CENTRE_1", "AXE_CENTRE_2", "AXE_ITAOSY", "AXE_AMPITATAFIKA", "AXE_AMBOHIMANGAKELY", "AXE_SABOTSY_NAMEHANA", "AXE_IVATO", "AXE_IAVOLOHA", "AXE_ALASORA"].includes(o.value))
+                      .map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                  </optgroup>
+                )}
               </select>
             </div>
 

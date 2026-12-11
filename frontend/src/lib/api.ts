@@ -1,11 +1,17 @@
 import { CompanySettings, Parcel, ParcelHistoryItem, UserItem } from "@/types";
 
 export const getApiBaseUrl = (): string => {
+  // NEXT_PUBLIC_API_URL (écrit par l'installeur dans frontend/.env.local) est prioritaire,
+  // y compris dans le navigateur : Next l'intègre au build.
+  const configuree = process.env.NEXT_PUBLIC_API_URL;
+  if (configuree) {
+    return configuree;
+  }
   if (typeof window !== "undefined") {
     const host = window.location.hostname || "localhost";
     return `http://${host}:8000/api/v1`;
   }
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+  return "http://localhost:8000/api/v1";
 };
 
 export const API_BASE_URL = getApiBaseUrl();
@@ -142,7 +148,7 @@ export async function fetchVendors(typeExpediteur?: string) {
     const url = typeExpediteur
       ? `${getApiBaseUrl()}/master/vendors?type_expediteur=${encodeURIComponent(typeExpediteur)}`
       : `${getApiBaseUrl()}/master/vendors`;
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement donneurs d'ordre");
     return await res.json();
   } catch (e) {
@@ -183,10 +189,22 @@ export async function fetchVendors(typeExpediteur?: string) {
   }
 }
 
+/** Mots-clés et gares de détection d'axe et de tarif, lus depuis la base (aucune liste côté client). */
+export async function fetchDetectionConfig() {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/master/detection-config`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error("Erreur chargement configuration de détection");
+    return await res.json();
+  } catch (e) {
+    console.warn("Configuration de détection indisponible", e);
+    return null;
+  }
+}
+
 export async function fetchAxes(type_axe?: string) {
   try {
     const url = type_axe ? `${getApiBaseUrl()}/master/axes?type_axe=${encodeURIComponent(type_axe)}` : `${getApiBaseUrl()}/master/axes`;
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement axes");
     return await res.json();
   } catch (e) {
@@ -575,7 +593,7 @@ export async function fetchParcels(filters?: {
 export async function fetchTours(date?: string) {
   try {
     const url = date ? `${getApiBaseUrl()}/tours?date=${encodeURIComponent(date)}` : `${getApiBaseUrl()}/tours`;
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement tournées");
     return await res.json();
   } catch (e) {
@@ -586,7 +604,7 @@ export async function fetchTours(date?: string) {
 
 export async function fetchTourDetail(tourId: number) {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/tours/${tourId}`);
+    const res = await fetch(`${getApiBaseUrl()}/tours/${tourId}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement détail de la tournée");
     return await res.json();
   } catch (e) {
@@ -1077,55 +1095,13 @@ export async function fetchPartners(type?: string) {
     const url = type
       ? `${getApiBaseUrl()}/master/partners?type=${encodeURIComponent(type)}`
       : `${getApiBaseUrl()}/master/partners`;
-    const res = await fetch(url);
+    const res = await fetch(url, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement des partenaires");
     return await res.json();
   } catch (e) {
-    console.warn("API offline, fallback partners", e);
-    return [
-      {
-        id: 1,
-        nom: "Cotisse Transport",
-        contact: "032 11 020 30",
-        type: "COOPERATIVE",
-        gare_rattachement: "Gare Routière Ambodivona",
-      },
-      {
-        id: 2,
-        nom: "Kofmad Province",
-        contact: "034 22 334 45",
-        type: "COOPERATIVE",
-        gare_rattachement: "Gare Fasan'ny Karana",
-      },
-      {
-        id: 3,
-        nom: "Trans Tsiry RN7",
-        contact: "033 44 556 67",
-        type: "COOPERATIVE",
-        gare_rattachement: "Gare Fasan'ny Karana",
-      },
-      {
-        id: 4,
-        nom: "Gare Routière Ambodivona",
-        contact: "Guichet Central",
-        type: "GARE",
-        gare_rattachement: "Ambodivona",
-      },
-      {
-        id: 5,
-        nom: "Gare Routière Fasan'ny Karana",
-        contact: "Guichet Central",
-        type: "GARE",
-        gare_rattachement: "Fasan'ny Karana",
-      },
-      {
-        id: 6,
-        nom: "Gare Routière Andohatapenaka",
-        contact: "Guichet Central",
-        type: "GARE",
-        gare_rattachement: "Andohatapenaka",
-      },
-    ];
+    // Pas de liste de secours : sans API, aucun partenaire n'est inventé.
+    console.warn("Partenaires indisponibles (API hors ligne ?)", e);
+    return [];
   }
 }
 
@@ -1234,7 +1210,7 @@ export async function fetchMasterZones(params?: { axe_code?: string; type?: stri
     if (params?.type) q.append("type", params.type);
     if (params?.search) q.append("search", params.search);
     const qs = q.toString() ? `?${q.toString()}` : "";
-    const res = await fetch(`${getApiBaseUrl()}/master/zones${qs}`);
+    const res = await fetch(`${getApiBaseUrl()}/master/zones${qs}`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement zones");
     return await res.json();
   } catch (err) {
@@ -1408,7 +1384,7 @@ export async function fetchPayoutById(payoutId: number) {
 
 export async function fetchCompanySettings(): Promise<CompanySettings> {
   try {
-    const res = await fetch(`${getApiBaseUrl()}/master/company-settings`);
+    const res = await fetch(`${getApiBaseUrl()}/master/company-settings`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error("Erreur chargement paramètres entreprise");
     return await res.json();
   } catch (e) {
@@ -1452,6 +1428,8 @@ export interface AIRecognizedParcel {
   merchandise_amount: number;
   delivery_fee: number;
   observation?: string;
+  /** 'PROVINCE' ou 'TANA' selon Claude (null si inconnu) */
+  zone?: string | null;
 }
 
 export interface AIRecognitionResult {
@@ -1492,17 +1470,22 @@ export interface AIConsumptionData {
   logs: AIConsumptionLog[];
 }
 
-export async function fetchAIConfig(): Promise<{
+export interface AIConfigResult {
   has_saved_key: boolean;
   masked_key: string;
   api_key: string;
-}> {
+  model: string;
+  modeles_disponibles: string[];
+  workspace_id: string;
+}
+
+export async function fetchAIConfig(): Promise<AIConfigResult> {
   const headers = getAuthHeaders();
   const res = await fetch(`${getApiBaseUrl()}/manifests/ai-config`, {
     headers,
   });
   if (!res.ok) {
-    return { has_saved_key: false, masked_key: "", api_key: "" };
+    return { has_saved_key: false, masked_key: "", api_key: "", model: "", modeles_disponibles: [], workspace_id: "" };
   }
   return await res.json();
 }
@@ -1522,7 +1505,7 @@ export async function fetchAIConsumption(): Promise<AIConsumptionData> {
   return await res.json();
 }
 
-export async function saveAIConfig(apiKey: string): Promise<{
+export async function saveAIConfig(params: { apiKey?: string; model?: string; workspaceId?: string }): Promise<{
   status: string;
   message: string;
   has_saved_key: boolean;
@@ -1531,7 +1514,7 @@ export async function saveAIConfig(apiKey: string): Promise<{
   const res = await fetch(`${getApiBaseUrl()}/manifests/ai-config`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ api_key: apiKey }),
+    body: JSON.stringify({ api_key: params.apiKey, model: params.model, workspace_id: params.workspaceId }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -1540,11 +1523,23 @@ export async function saveAIConfig(apiKey: string): Promise<{
   return await res.json();
 }
 
+/** Extrait les colis d'un texte copié-collé (liste, message, tableau) avec Claude. */
+export async function parseManifestTextAI(texte: string): Promise<AIRecognitionResult> {
+  const res = await fetch(`${getApiBaseUrl()}/manifests/parse-text`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ texte }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Erreur lors de l'analyse du texte par l'IA");
+  }
+  return await res.json();
+}
+
 export async function recognizeManifestAI(params: {
   imageBase64?: string;
   imagesBase64?: string[];
-  customApiKey?: string;
-  saveApiKey?: boolean;
 }): Promise<AIRecognitionResult> {
   const headers = getAuthHeaders();
   const primaryImage =
@@ -1557,8 +1552,6 @@ export async function recognizeManifestAI(params: {
     body: JSON.stringify({
       image_base64: primaryImage,
       images_base64: params.imagesBase64,
-      custom_api_key: params.customApiKey,
-      save_api_key: params.saveApiKey,
     }),
   });
 

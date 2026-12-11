@@ -1,61 +1,16 @@
 import { LogisticAxis } from "../types";
 
 // -----------------------------------------------------------------------------
-// 9 Official Gares Routières mapped to the 9 Real Urban Delivery Axes
+// Fallback statique : les 10 gares de la base de production (zones type = "gare").
+// Au chargement, syncMasterZones() enregistre les gares réelles de la base et
+// remplace ces valeurs ; cette table ne sert qu'avant la synchronisation.
 // -----------------------------------------------------------------------------
-export const GARE_ROUTIERE_TO_AXIS: Record<string, LogisticAxis> = {
-  "Ambodivona": "AXE_CENTRE_2",
-  "Ampasapito": "AXE_AMBOHIMANGAKELY",
-  "Andranobevava": "AXE_SABOTSY_NAMEHANA",
-  "Anosibe": "AXE_AMPITATAFIKA",
-  "Ankadimbahoaka": "AXE_IAVOLOHA",
-  "Behoririka": "AXE_CENTRE_1",
-  "Andohatapenaka": "AXE_ITAOSY",
-  "Anosizato": "AXE_AMPITATAFIKA",
-  "Amoronakona": "AXE_ALASORA",
-};
+export const GARE_ROUTIERE_TO_AXIS: Record<string, LogisticAxis> = {};
 
-export const GARE_KEYWORDS: Record<string, string[]> = {
-  AXE_CENTRE_2: [
-    "ambodivona", "gare ambodivona", "cotisse", "trans texpress", "tamatave", "toamasina",
-    "moramanga", "brickaville", "ambatondrazaka", "fenerive", "sainte-marie", "sainte marie",
-  ],
-  AXE_AMBOHIMANGAKELY: [
-    "ampasapito", "gare ampasapito",
-  ],
-  AXE_SABOTSY_NAMEHANA: [
-    "andranobevava", "gare andranobevava",
-  ],
-  AXE_AMPITATAFIKA: [
-    "anosibe", "gare anosibe", "anosizato", "gare anosizato",
-  ],
-  AXE_IAVOLOHA: [
-    "ankadimbahoaka", "gare ankadimbahoaka", "fasan'ny karana", "fasan ny karana", "fasankarana",
-    "kofmad", "soatrans", "antsirabe", "fianarantsoa", "toliara", "tulear", "ambositra",
-    "ambalavao", "ihosy", "manakara", "fort-dauphin", "fort dauphin", "tolagnaro",
-  ],
-  AXE_CENTRE_1: [
-    "behoririka", "gare behoririka",
-  ],
-  AXE_ITAOSY: [
-    "andohatapenaka", "gare andohatapenaka", "maki", "gare maki", "besady", "mahajanga",
-    "majunga", "diego", "antsiranana", "sambava", "antalaha", "nosy be", "nosy-be",
-    "maevatanana", "ambato-boeni", "ambanja", "antsohihy", "port-berge",
-  ],
-  AXE_ALASORA: [
-    "amoronakona", "gare amoronakona",
-  ],
-};
+export const GARE_KEYWORDS: Record<string, string[]> = {};
 
 // Province destination keywords (cities served via gares routières from Tana)
-const PROVINCE_DESTINATION_KEYWORDS = [
-  "toamasina", "tamatave", "moramanga", "brickaville", "ambatondrazaka", "fenerive",
-  "sainte-marie", "sainte marie", "mahajanga", "majunga", "maevatanana", "ambato-boeni",
-  "ambanja", "antsohihy", "port-berge", "antsiranana", "diego", "sambava", "antalaha",
-  "nosy be", "nosy-be", "antsirabe", "ambositra", "fianarantsoa", "ambalavao", "ihosy",
-  "manakara", "farafangana", "fort-dauphin", "fort dauphin", "tolagnaro", "toliara",
-  "tulear", "morondava",
-];
+const PROVINCE_DESTINATION_KEYWORDS: string[] = [];
 
 export function isProvinceDestination(address: string): boolean {
   if (!address) return false;
@@ -146,119 +101,13 @@ export function getAxisForGareClient(gareOrAxis: string): LogisticAxis | null {
 }
 
 // Grille Tarifaire Officielle du CDC (Section 5.3)
-export const FEE_5000_KEYWORDS = [
-  // AVARADRANO (5 000 Ar)
-  "sabotsy namehana", "sabotsy", "ambohimanambola tetezana", "ambohimanambola",
-  "alasora alatsinainy", "alasora mahatsinjo", "alasora ambohitanety",
-  // ATSIMONDRANO (5 000 Ar)
-  "iavoloha galana", "iavoloha elgeco plus", "iavoloha elgeco", "iavoloha",
-  "imerimanjaka bypass", "imerimanjaka", "ambohijanaka",
-  "itaosy sinibeandrano", "sinibeandrano", "itaosy ambohidrapeto", "ambohidrapeto", "soavina",
-  // AMBOHIDRATRIMO (5 000 Ar)
-  "ivato aeroport", "aeroport ivato", "ambohidratrimo", "mandrosoa ivato", "ivato horizon", "ivato",
-  // AMBOHIMANGAKELY (5 000 Ar)
-  "ambodivoara", "rond point bypass", "rond-point bypass",
-  // Corridors & extensions
-  "antsofinondry", "croc farm", "tsarafara", "ambatofotsy",
-];
+export const FEE_5000_KEYWORDS: string[] = [];
 
-export const FEE_4000_KEYWORDS = [
-  // AVARADRANO (4 000 Ar)
-  "ankadindratombo", "alasora commune", "rond point bypass alasora", "by pass cote alasora", "bypass alasora", "by-pass alasora",
-  "ambohidrazaka", "ankadikely ilafy", "ankadikely", "ilafy", "ambohitrarahaba", "antanandrano", "ambatobe ambony", "ambolokandrina",
-  // ATSIMONDRANO (4 000 Ar)
-  "tanjombato", "andoharanofotsy", "mandrimena", "forello",
-  "itaosy andranonahoatra", "andranonahoatra", "itaosy cite", "itaosy cité",
-  "anosizato andrefana", "ampitatafika avaravohitra", "ampitatafika tetezana", "ampitatafika",
-  "ankaraobato", "bemasoandro", "fenoarivo", "alakamisy fenoarivo", "ambodiafontsy", "ambohimangidy",
-  // AMBOHIDRATRIMO (4 000 Ar)
-  "ambohibao", "ambatolampy", "talatamaty", "antanetibe talatamaty", "antanetibe", "ambohidroa", "andranomena",
-  // AMBOHIMANGAKELY (4 000 Ar)
-  "ambohimangakely ankadilalana", "ambohimangaely eo cmt", "ambohimangakely eo cmt", "ambohimangakely cmt", "ambohimangakely", "antsobolo",
-  // Communes périphériques 1ère couronne
-  "behintsy", "soamanandrariny", "ambohibe", "antehiroka", "tongarivo", "bevalala",
-  "ambohimanala", "ambohimanatrika", "marobiby", "itaosy horizon", "ambatolampy tsimahafotsy",
-  "alasora",
-];
+export const FEE_4000_KEYWORDS: string[] = [];
 
-export const FEE_3000_SPECIFIC_OVERRIDES = [
-  "ambatobe ambany", "anosizato est",
-];
+export const FEE_3000_SPECIFIC_OVERRIDES: string[] = [];
 
-export const URBAN_KEYWORDS: Record<string, string[]> = {
-  AXE_CENTRE_1: [
-    "ambatonakanga", "ambohitsorohitra", "ambatovinaky", "ambodifilao", "soarano",
-    "amparibe", "avaratr'imahamasina", "ampasamadinika", "amboasarikely",
-    "faravohitra", "isoraka", "tsaralalana", "ambondrona", "tsiazotafo",
-    "andafiavaratra", "manjakamiadana", "behoririka", "analakely", "ankadilalana",
-    "fiadanana", "mahamasina", "tsimialonjafy", "ambanin'ampamarinana",
-    "ambohijatovo", "mananjara", "fort-voyron", "petite vitesse", "antaninandro",
-    "ambohipotsy", "andohalo", "anjohy", "antaninarenina",
-  ],
-  AXE_CENTRE_2: [
-    "ambatolampy tsimahafotsy", "ambodivoanjo", "amboniloha", "ivandry",
-    "morarano alarobia", "soavimasoandro", "ambodivona", "ambatomitsangana",
-    "ankadifotsy", "antanimena", "ankorondrano", "mandialaza", "tsaramasay",
-    "ambodifasina", "mahatony",
-  ],
-  AXE_ITAOSY: [
-    "sinibeandrano", "ambohidrapeto", "itaosy marobiby", "itaosy horizon",
-    "ambavahaditokana", "itaosy andranonahoatra", "itaosy cite", "itaosy hopitaly",
-    "itaosy ambodifasika", "itaosy ambohijanamasoandro", "itaosy andohatanjona",
-    "itaosy ambodiapanga", "itaosy", "67ha", "67 ha", "ampasika", "ambodin'isotry",
-    "ambodinisotry", "antohomadinika", "ambohitrimanjaka", "andohatapenaka", "ankasina",
-    "manarintsoa", "anatihazo isotry", "andranomanalina", "bemasoandro",
-  ],
-  AXE_AMPITATAFIKA: [
-    "ampitatafika ankaditany", "ampitatafika tetezana", "ampitatafika faliarivo",
-    "ampitatafika", "alakamisy fenoarivo", "fenoarivo", "ambodiafontsy", "ambohimangidy",
-    "anosizato andrefana", "ambohimamory", "ambalavao-isotry", "ambalavao isotry",
-    "andavamamba", "avaratetezana-bekiraro", "avaratetezana", "bekiraro", "ampefiloha",
-    "anosibe", "anosipatrana", "anosizato est", "anosizato ouest", "anosizato",
-    "ilanivato", "namontana", "angarangarana", "anosy",
-  ],
-  AXE_AMBOHIMANGAKELY: [
-    "ambodivoara", "ambohimangakely", "cmt", "antsobolo", "behintsy",
-    "bypass ambohimangakely", "soamanandrariny", "ambohibe", "ankadiefajoro",
-    "ambohitrakely", "ampahibe", "besarety", "soavinandriana", "ambatokaranana",
-    "ambatomaro", "ankadindramamy", "ambohimirary", "ampanotokana", "andraisoro",
-    "nanisana", "tsarahonenana", "avaradoha", "betongolo", "mahavoky", "mahazo",
-  ],
-  AXE_SABOTSY_NAMEHANA: [
-    "sabotsy namehana", "sabotsy", "tsarafara", "manarintsoa sabotsy", "ambatofotsy",
-    "antsofinondry", "ankadikely ilafy", "ankadikely", "ilafy", "ambohitrarahaba",
-    "antanandrano", "ambatobe ambony", "ambatobe ambany", "ambatobe", "ambatomainty",
-    "amboditsiry", "analamahintsy cite", "analamahintsy tanana", "analamahintsy",
-    "androhibe", "anjanahary", "manjakaray", "andravoahangy", "anosy avaratra",
-    "lazaina", "soavinimerina", "manjaka ilafy", "antsampandrano ilafy", "ambohipanja",
-    "andranobevava", "masay",
-  ],
-  AXE_IVATO: [
-    "ivato aeroport", "aeroport ivato", "ambohidratrimo", "mandrosoa ivato", "ivato horizon",
-    "ivato tanana", "croc farm", "talatamaty", "antanetibe talatamaty", "ambohibao",
-    "ambatolampy", "ambohidroa", "andranomena", "antehiroka", "ambohijanahary antehiroka",
-    "andrahara", "andraharo", "zone galaxy", "galaxy", "alarobia", "ambodimita",
-    "ambodivonkely", "ambohimanandray", "ambohimandroso", "ambohimitsinjo",
-    "anosisoa", "anosivavaka", "antanety", "antanjombe", "ambodihady", "ankazomanga",
-  ],
-  AXE_IAVOLOHA: [
-    "iavoloha galana", "iavoloha elgeco", "iavoloha", "imerimanjaka", "ambohijanaka",
-    "soavina", "bypass gazety", "bypass iavoloha", "tongarivo", "bevalala",
-    "ambohimanala", "ambohimanatrika", "tanjombato", "andoharanofotsy", "mandrimena",
-    "forello", "ankaraobato", "fasan'ny karana", "manakambahiny", "ouest ambohijanahary",
-    "ankaditoho", "marohoho", "soanierana", "tsarafaritra", "tsimbazaza", "saropody",
-  ],
-  AXE_ALASORA: [
-    "ambohimanambola", "alasora alatsinainy", "alasora mahatsinjo", "alasora ambohitanety",
-    "alasora commune", "alasora", "bypass alasora", "by-pass alasora", "ambohidrazaka",
-    "ambolokandrina", "ankadindratombo", "ampandrana", "ambohipo", "androndra",
-    "morarano ambohitsoa", "tsiadana", "ambohitsoa", "ambanidia", "mandroseza",
-    "antanimora ampasanimalo", "ampasanimalo", "ambatoroka", "ambohimiandra",
-    "miandrarivo", "mahazoarivo", "ampamantanana", "andohanimandroseza", "antsahabe",
-    "volosarika", "ankazotokana", "antsakaviro", "ankatso", "antsahameva", "antsahamamy",
-    "ankorahotra", "avaratr'antanimora", "androndrakely",
-  ],
-};
+export const URBAN_KEYWORDS: Record<string, string[]> = {};
 
 function normalizeText(text: string): string {
   if (!text) return "";
@@ -308,16 +157,39 @@ export function registerCustomZone(name: string, axis: LogisticAxis, fee: number
   }
 }
 
+// Plusieurs zones du référentiel peuvent être citées dans la même adresse
+// (ex. « Ambodivoara Ambohimangakely » : quartier 5 000 Ar dans la commune 4 000 Ar).
+// On retient la zone nommée en premier dans l'adresse (la plus précise) ; à position égale, la plus longue.
+function trouverZonePersonnalisee(address: string): CustomZone | null {
+  const norm = normalizeText(address);
+  let meilleure: CustomZone | null = null;
+  let meilleurePosition = Infinity;
+  let meilleureLongueur = 0;
+  for (const cz of CUSTOM_ZONES) {
+    const nom = normalizeText(cz.name);
+    if (!nom) continue;
+    const position = norm.indexOf(nom);
+    if (position < 0) continue;
+    if (
+      position < meilleurePosition ||
+      (position === meilleurePosition && nom.length > meilleureLongueur)
+    ) {
+      meilleure = cz;
+      meilleurePosition = position;
+      meilleureLongueur = nom.length;
+    }
+  }
+  return meilleure;
+}
+
 export function detectFeeClient(address: string): number {
   if (!address) return 3000;
   const norm = normalizeText(address);
-  const lower = address.toLowerCase();
 
-  // 0. Custom registered zones priority
-  for (const cz of CUSTOM_ZONES) {
-    if (lower.includes(cz.name.toLowerCase()) || norm.includes(normalizeText(cz.name))) {
-      return cz.fee;
-    }
+  // 0. Custom registered zones priority (zone la plus précise citée dans l'adresse)
+  const zonePerso = trouverZonePersonnalisee(address);
+  if (zonePerso) {
+    return zonePerso.fee;
   }
 
   // 1. Spécifique 3 000 Ar (ex: Ambatobe Ambany vs Ambatobe Ambony, Anosizato Est vs Ouest)
@@ -361,11 +233,10 @@ export function detectAxisClient(address: string): {
   const lower = address.toLowerCase();
   const norm = normalizeText(address);
 
-  // 0. Custom registered zones priority
-  for (const cz of CUSTOM_ZONES) {
-    if (lower.includes(cz.name.toLowerCase()) || norm.includes(normalizeText(cz.name))) {
-      return { axis: cz.axis, isFallback: false, fee: cz.fee };
-    }
+  // 0. Custom registered zones priority (même règle que detectFeeClient)
+  const zonePerso = trouverZonePersonnalisee(address);
+  if (zonePerso) {
+    return { axis: zonePerso.axis, isFallback: false, fee: zonePerso.fee };
   }
 
   // 1. Gares Routières & destinations provinciales (mapped to the 9 real urban axes)
@@ -449,10 +320,6 @@ export const AXIS_METADATA: Record<string, { label: string; badgeColor: string }
     label: "Gare Ambodivona (RN2 Est)",
     badgeColor: "bg-purple-100 text-purple-800 border-purple-300",
   },
-  AXE_PROVINCE_FASAN_NY_KARANA: {
-    label: "Gare Fasan'ny Karana (RN7 Sud)",
-    badgeColor: "bg-indigo-100 text-indigo-800 border-indigo-300",
-  },
   AXE_PROVINCE_ANDOHATAPENAKA: {
     label: "Gare Andohatapenaka Maki (RN4 Ouest)",
     badgeColor: "bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300",
@@ -532,4 +399,55 @@ export function getAxisMetadata(axis?: string | null): { label: string; badgeCol
     label: normalized.replace("AXE_", "Axe ").replace(/_/g, " "),
     badgeColor: "bg-slate-100 text-slate-700 border-slate-200",
   };
+}
+
+// -----------------------------------------------------------------------------
+// Configuration de détection chargée depuis la base (GET /master/detection-config).
+// Les listes ci-dessus sont vides au départ et remplies par appliquerConfigDetection.
+// -----------------------------------------------------------------------------
+export interface ConfigDetection {
+  gare: { axe_code: string | null; mot: string }[];
+  urbain: { axe_code: string | null; mot: string }[];
+  tarif_5000: string[];
+  tarif_4000: string[];
+  tarif_3000: string[];
+  province: string[];
+  gares: { nom: string; axe_code: string | null }[];
+}
+
+/** « Gare Routière Andohatapenaka (Maki) » -> ["Andohatapenaka", "Maki", nom complet] */
+function nomsGare(nom: string): string[] {
+  const sansPrefixe = nom.replace(/^gare\s+(routi[eè]re\s+|fret\s+)?/i, "").trim();
+  const base = sansPrefixe.replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();
+  const alias = Array.from(sansPrefixe.matchAll(/\(([^)]+)\)/g)).map((m) => m[1].trim());
+  return [base, ...alias, nom].filter((n) => n.length > 0);
+}
+
+export function appliquerConfigDetection(cfg: ConfigDetection): void {
+  // Gares -> axe (utilisé par getAxisForGareClient)
+  for (const cle of Object.keys(GARE_ROUTIERE_TO_AXIS)) delete GARE_ROUTIERE_TO_AXIS[cle];
+  for (const g of cfg.gares) {
+    if (!g.axe_code) continue;
+    for (const nom of nomsGare(g.nom)) GARE_ROUTIERE_TO_AXIS[nom] = g.axe_code as LogisticAxis;
+  }
+
+  // Mots-clés par axe, dans l'ordre de la base
+  for (const cle of Object.keys(GARE_KEYWORDS)) delete GARE_KEYWORDS[cle];
+  for (const r of cfg.gare) {
+    if (!r.axe_code) continue;
+    if (!GARE_KEYWORDS[r.axe_code]) GARE_KEYWORDS[r.axe_code] = [];
+    GARE_KEYWORDS[r.axe_code].push(r.mot);
+  }
+  for (const cle of Object.keys(URBAN_KEYWORDS)) delete URBAN_KEYWORDS[cle];
+  for (const r of cfg.urbain) {
+    if (!r.axe_code) continue;
+    if (!URBAN_KEYWORDS[r.axe_code]) URBAN_KEYWORDS[r.axe_code] = [];
+    URBAN_KEYWORDS[r.axe_code].push(r.mot);
+  }
+
+  // Listes simples
+  PROVINCE_DESTINATION_KEYWORDS.splice(0, PROVINCE_DESTINATION_KEYWORDS.length, ...cfg.province);
+  FEE_5000_KEYWORDS.splice(0, FEE_5000_KEYWORDS.length, ...cfg.tarif_5000);
+  FEE_4000_KEYWORDS.splice(0, FEE_4000_KEYWORDS.length, ...cfg.tarif_4000);
+  FEE_3000_SPECIFIC_OVERRIDES.splice(0, FEE_3000_SPECIFIC_OVERRIDES.length, ...cfg.tarif_3000);
 }

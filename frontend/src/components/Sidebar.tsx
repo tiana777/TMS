@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCompany } from "@/context/CompanyContext";
@@ -38,6 +38,11 @@ const navigation = [
 
 export const Sidebar: React.FC = () => {
   const pathname = usePathname();
+  // Rôle lu après montage ; la page des clés et coûts IA est réservée à la Direction (SUPER_ADMIN)
+  const [role, setRole] = useState<string | null>(null);
+  useEffect(() => {
+    setRole(localStorage.getItem("tms_user_role"));
+  }, []);
   const { company } = useCompany();
 
   return (
@@ -71,7 +76,7 @@ export const Sidebar: React.FC = () => {
         <p className="px-2.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
           Modules d&apos;Exploitation
         </p>
-        {navigation.map((item) => {
+        {navigation.filter((item) => item.href !== "/ai-settings" || role === "SUPER_ADMIN").map((item) => {
           const isActive = pathname === item.href;
           const Icon = item.icon;
           return (

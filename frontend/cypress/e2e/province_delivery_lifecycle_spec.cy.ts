@@ -256,7 +256,7 @@ describe("Livraison Province E2E - Cycle Complet Inbound Gare Chauffeur COD Cais
     // Sélection manuelle de l'Axe Province (8. AXE_PROVINCE)
     cy.get('[data-testid="select-axis-0"]').slowSelect("AXE_PROVINCE", 800);
     cy.get('[data-testid="badge-axis-axe_province"]').should("be.visible");
-    cy.contains("Choix Manuel").should("be.visible");
+    cy.get('[data-testid="badge-axis-manual"]').should("be.visible").and("contain", "Manuel");
 
     // Saisie financière : Montant Marchandise COD + Frais
     cy.get('[data-testid="input-merch-0"]').slowType("{selectall}80000", 60, 400);
@@ -312,11 +312,11 @@ describe("Livraison Province E2E - Cycle Complet Inbound Gare Chauffeur COD Cais
     // ⏸️ PAUSE DE 3 SECONDES : Observer le stock avant sélection
     cy.wait(3000);
 
+    // Sélectionner le livreur (obligatoire avant de cocher un colis : les lignes sont inactives sans livreur)
+    cy.get('[data-cy="select-courier"]').slowSelect("4", 800);
+
     // Sélectionner le colis
     cy.get(`[data-cy="parcel-row-${provinceParcelId}"]`).slowClick(800);
-
-    // Sélectionner le livreur
-    cy.get('[data-cy="select-courier"]').slowSelect("4", 800);
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer le colis coché et le livreur sélectionné
     cy.wait(3000);
@@ -480,6 +480,8 @@ describe("Livraison Province E2E - Cycle Complet Inbound Gare Chauffeur COD Cais
     cy.get('[data-cy="modal-deliver"]').should("be.visible");
     cy.get('[data-cy="modal-deliver"]').within(() => {
       cy.contains("95 000 Ar").should("be.visible");
+      // Mobile money uniquement pour un encaissement au siège (le livreur encaisse en espèces)
+      cy.get('[data-cy="collection-location-siege"]').slowClick(600);
       cy.get('[data-cy="payment-method-mvola"]').slowClick(600);
       cy.get('[data-cy="mobile-money-phone-input"]').clear().slowType("034 12 345 67", 80, 500);
       cy.get('[data-cy="mm-phone-success"]').should("be.visible").and("contain", "TELMA");
@@ -539,7 +541,8 @@ describe("Livraison Province E2E - Cycle Complet Inbound Gare Chauffeur COD Cais
     // Le colis province avec COD Mobile Money apparaît dans la caisse centrale
     cy.contains("M. Razafy Toamasina").should("be.visible");
     cy.contains("95 000 Ar").should("be.visible");
-    cy.contains("MVola (Telma)").should("be.visible");
+    // Libellé dans un <option> de select : un navigateur ne rend pas les options "visibles", on vérifie sa présence
+    cy.contains("option", "MVola (Telma)").should("exist");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer le colis en attente de validation caisse
     cy.wait(3000);

@@ -1,5 +1,13 @@
 describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
   beforeEach(() => {
+    // Expéditeurs simulés : « Mod'Tanà Boutique » n'est pas dans les données de départ (seul le jeu de test de développement le contient)
+    cy.intercept("GET", "**/api/v1/master/vendors*", {
+      statusCode: 200,
+      body: [
+        { id: 1, nom: "Mod'Tanà Boutique", type_expediteur: "CYBERMARCHAND", telephone: "0340000001", adresse: "Analakely", email: null, contact_responsable: null, nif_stat: null, modalite_paiement: "COD", actif: true },
+      ],
+    });
+
     // Intercept batch parcel creation API call
     cy.intercept("POST", "**/api/v1/parcels/batch", {
       statusCode: 201,
@@ -102,9 +110,10 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.wait(3000);
 
     // Verify manual axis override (CDC Section 5.2 : adaptation aux nouveaux lieux)
-    cy.get('[data-testid="select-axis-0"]').select("3. Itaosy (67Ha, Ouest)");
+    // Une surcharge réelle : choisir un autre axe (re-choisir l'axe déjà détecté ne déclenche pas de changement)
+    cy.get('[data-testid="select-axis-0"]').select("8. Iavoloha (RN7 Sud)");
     cy.wait(400);
-    cy.get('[data-testid="badge-axis-axe_itaosy"]').should("be.visible");
+    cy.get('[data-testid="badge-axis-axe_iavoloha"]').should("be.visible");
     cy.get('[data-testid="badge-axis-manual"]').should("be.visible").and("contain", "Manuel");
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la surcharge manuelle Axe Iavoloha
@@ -144,7 +153,8 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     // Type address with province/station keyword
     cy.get('[data-testid="input-address-1"]').type("Gare Ambodivona vers Tamatave");
     cy.wait(500);
-    cy.get('[data-testid="badge-axis-axe_province"]').should("be.visible");
+    // Règle métier : une destination régionale est rattachée à l'axe de sa gare de départ (Ambodivona → Centre Ville 2)
+    cy.get('[data-testid="badge-axis-axe_centre_2"]').should("be.visible");
 
     cy.get('[data-testid="input-merch-1"]').type("{selectall}120000");
     cy.get('[data-testid="input-fee-1"]').type("{selectall}10000");
@@ -192,8 +202,12 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
 
     // Verify parsed rows table
     cy.contains("Prévisualisation des Données Ingestées").should("be.visible");
-    cy.contains("Rasoa Nirina").should("be.visible");
-    cy.contains("Client Invalide").should("be.visible");
+    // Les destinataires sont des champs éditables : on vérifie leur valeur, pas un texte
+    cy.get("input").should(($inputs) => {
+      const valeurs = Array.from($inputs).map((el) => (el as HTMLInputElement).value);
+      expect(valeurs).to.include("Rasoa Nirina");
+      expect(valeurs).to.include("Client Invalide");
+    });
     cy.contains("anomalies", { matchCase: false }).should("be.visible");
 
     // Button to confirm import

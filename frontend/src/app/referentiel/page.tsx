@@ -251,7 +251,7 @@ export default function ReferentielPage() {
   const [partnerName, setPartnerName] = useState<string>("");
   const [partnerType, setPartnerType] = useState<string>("COOPERATIVE");
   const [partnerContact, setPartnerContact] = useState<string>("");
-  const [partnerStation, setPartnerStation] = useState<string>("Ambodivona");
+  const [partnerStation, setPartnerStation] = useState<string>("");
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -667,10 +667,15 @@ export default function ReferentielPage() {
       return;
     }
 
+    const axeCode = partnerStation.trim();
+    if (!axeCode.startsWith("AXE_")) {
+      alert("Choisissez l'axe de rattachement : la gare ou la coopérative doit être rattachée à un axe.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const zoneType: "gare" | "cooperative" = partnerType === "GARE" ? "gare" : "cooperative";
-      const axeCode = partnerStation.trim().startsWith("AXE_") ? partnerStation.trim() : "AXE_CENTRE_2";
       const payload = {
         nom: partnerName.trim(),
         type: zoneType,
@@ -904,7 +909,7 @@ export default function ReferentielPage() {
           <Bus className="w-3.5 h-3.5 text-purple-600" />
           <span>Gares Routières & Coopératives</span>
           <span className="ml-1 px-1.5 py-0.2 text-[10px] font-semibold rounded bg-purple-50 text-purple-700 border border-purple-200/60">
-            {partners.length} partenaires
+            {gareZones.length} gares & coopératives
           </span>
         </button>
 
@@ -2458,6 +2463,7 @@ export default function ReferentielPage() {
                   onChange={(e) => setPartnerStation(e.target.value)}
                   className="w-full text-xs font-semibold border border-slate-300 rounded-lg px-3 py-2 outline-none bg-white cursor-pointer"
                 >
+                  <option value="" disabled>— Choisir l'axe —</option>
                   {axes.map((ax) => (
                     <option key={ax.code} value={ax.code}>
                       {ax.libelle} ({ax.code})

@@ -5,7 +5,7 @@
  * Spécifications validées :
  * 1. Séparation Stricte :
  *    - /dispatch (Écran 03A) : Distribution Urbaine Grand Tanà (7 axes radiaux), exclusion stricte des colis Province.
- *    - /dispatch/province (Écran 03B) : Expéditions Régionales & Gares Routières (Ambodivona, Fasan'ny Karana, Andohatapenaka),
+ *    - /dispatch/province (Écran 03B) : Expéditions Régionales & Gares Routières (Ambodivona, Andohatapenaka),
  *      exclusion stricte des colis urbains.
  *    - Bandeau transversal de navigation haute permettant de basculer en 1 clic entre les deux modules.
  * 2. Capacité Paramétrable par Livreur :

@@ -34,6 +34,7 @@ import {
   registerDynamicGare,
   syncMasterZones,
   getAxisForGareClient,
+  appliquerConfigDetection,
 } from "../../lib/axis";
 import {
   fetchVendors,
@@ -46,6 +47,8 @@ import {
   fetchMasterZones,
   createMasterZone,
   fetchCurrentUser,
+  fetchDetectionConfig,
+  parseManifestTextAI,
 } from "../../lib/api";
 import { OperatorBadge } from "../../components/OperatorBadge";
 import { AxisBadge } from "../../components/AxisBadge";
@@ -366,6 +369,76 @@ export default function InboundPage() {
     setRows((prev) => [...prev, ...newRows]);
   };
 
+  // Saisie assistée par IA : texte copié-collé -> colis extraits par Claude, ajoutés à la grille
+  const [texteIA, setTexteIA] = useState("");
+  const [analyseIA, setAnalyseIA] = useState<{
+    enCours: boolean;
+    erreur: string | null;
+    message: string | null;
+    conso?: { tokens: number; prompt: number; sortie: number; cout: number };
+  }>({
+    enCours: false,
+    erreur: null,
+    message: null,
+  });
+
+  const analyserTexteIA = async () => {
+    if (!texteIA.trim()) return;
+    setAnalyseIA({ enCours: true, erreur: null, message: null });
+    try {
+      const res = await parseManifestTextAI(texteIA);
+      const nouvelles: InboundRow[] = res.parcels.map((p, i) => {
+        const detection = detectAxisClient(p.delivery_address);
+        const observation = [p.tracking_number, p.observation].filter(Boolean).join(" — ");
+        return {
+          id: `row-ia-${Date.now()}-${i}`,
+          recipientName: p.recipient_name,
+          recipientPhone: p.recipient_phone,
+          designation: "",
+          deliveryAddress: p.delivery_address,
+          axis: detection.axis,
+          isAxisFallback: detection.isFallback,
+          isManualAxis: false,
+          fluxType:
+            isProvinceDestination(p.delivery_address) ||
+            detection.axis.toUpperCase().includes("PROV") ||
+            (p.zone || "").toUpperCase() === "PROVINCE"
+              ? "PROVINCE"
+              : "COD",
+          merchandiseAmount: p.merchandise_amount,
+          deliveryFee: detection.fee,
+          observation,
+          encaissementLieu: "LIVREUR",
+          fraisPrepayesVendeur: false,
+          deliveryDate: globalDeliveryDate,
+        };
+      });
+      // La ligne vierge initiale est remplacée ; les lignes déjà saisies sont conservées
+      setRows((prev) => [
+        ...prev.filter((r) => r.recipientName.trim() || r.recipientPhone.trim() || r.deliveryAddress.trim()),
+        ...nouvelles,
+      ]);
+      setTexteIA("");
+      setAnalyseIA({
+        enCours: false,
+        erreur: null,
+        message: res.message,
+        conso: {
+          tokens: res.total_tokens || 0,
+          prompt: res.prompt_tokens || 0,
+          sortie: res.completion_tokens || 0,
+          cout: res.estimated_cost_usd || 0,
+        },
+      });
+    } catch (e) {
+      setAnalyseIA({
+        enCours: false,
+        erreur: e instanceof Error ? e.message : "Erreur lors de l'analyse du texte",
+        message: null,
+      });
+    }
+  };
+
   const resetRows = () => {
     if (typeof window !== "undefined" && window.confirm("Voulez-vous vraiment réinitialiser la grille et repartir avec 1 colis vierge ?")) {
       setRows([
@@ -507,18 +580,8 @@ export default function InboundPage() {
   const [allAxes, setAllAxes] = useState<{ id?: number; code: string; libelle: string; type_axe?: string }[]>([]);
   const [masterGares, setMasterGares] = useState<{ id: number; nom: string; type: string; axe_code?: string }[]>([]);
 
-  // 7 Gares Routières et Coopératives Nationales officielles du Référentiel
-  const DEFAULT_PARTNERS: Partner[] = [
-    { id: 6, nom: "Besady Plus", type: "COOPERATIVE", gare_rattachement: "Andohatapenaka", contact: "033 15 444 77" },
-    { id: 4, nom: "Cotisse Transport", type: "COOPERATIVE", gare_rattachement: "Ambodivona", contact: "032 11 025 00" },
-    { id: 1, nom: "Gare Routière Ambodivona", type: "GARE", gare_rattachement: "Ambodivona", contact: "034 00 111 22" },
-    { id: 3, nom: "Gare Routière Andohatapenaka (Maki)", type: "GARE", gare_rattachement: "Andohatapenaka", contact: "033 00 333 44" },
-    { id: 2, nom: "Gare Routière Fasan'ny Karana", type: "GARE", gare_rattachement: "Fasan'ny Karana", contact: "032 00 222 33" },
-    { id: 5, nom: "Kofmad Transport", type: "COOPERATIVE", gare_rattachement: "Fasan'ny Karana", contact: "034 22 555 88" },
-    { id: 7, nom: "Trans Texpress", type: "COOPERATIVE", gare_rattachement: "Ambodivona", contact: "034 88 999 00" },
-  ];
-
-  const [partners, setPartners] = useState<Partner[]>(DEFAULT_PARTNERS);
+  // Partenaires (gares et coopératives) lus depuis la base au chargement
+  const [partners, setPartners] = useState<Partner[]>([]);
 
   const loadPartners = async () => {
     try {
@@ -543,6 +606,13 @@ export default function InboundPage() {
     }
   };
 
+  // Mots-clés et gares de détection d'axe, lus depuis la base
+  useEffect(() => {
+    fetchDetectionConfig().then((cfg) => {
+      if (cfg) appliquerConfigDetection(cfg);
+    });
+  }, []);
+
   useEffect(() => {
     fetchVendors().then((data) => {
       setVendors(data);
@@ -562,30 +632,11 @@ export default function InboundPage() {
   }, []);
 
   const selectPartnerOrGare = (idx: number, partner: Partner) => {
-    let targetAxis: LogisticAxis = "AXE_CENTRE_2";
-    const gare = (partner.gare_rattachement || "").toLowerCase();
-    const nom = partner.nom.toLowerCase();
-    const combined = `${gare} ${nom}`;
-
-    if (combined.includes("ambodivona")) {
-      targetAxis = "AXE_CENTRE_2";
-    } else if (combined.includes("ampasapito")) {
-      targetAxis = "AXE_AMBOHIMANGAKELY";
-    } else if (combined.includes("andranobevava")) {
-      targetAxis = "AXE_SABOTSY_NAMEHANA";
-    } else if (combined.includes("anosibe")) {
-      targetAxis = "AXE_AMPITATAFIKA";
-    } else if (combined.includes("ankadimbahoaka") || combined.includes("fasan")) {
-      targetAxis = "AXE_IAVOLOHA";
-    } else if (combined.includes("behoririka")) {
-      targetAxis = "AXE_CENTRE_1";
-    } else if (combined.includes("andohatapenaka") || combined.includes("maki")) {
-      targetAxis = "AXE_ITAOSY";
-    } else if (combined.includes("anosizato")) {
-      targetAxis = "AXE_AMPITATAFIKA";
-    } else if (combined.includes("amoronakona")) {
-      targetAxis = "AXE_ALASORA";
-    }
+    // Axe de la gare de rattachement, lu depuis le référentiel (repli : Centre Ville 2)
+    const targetAxis: LogisticAxis =
+      getAxisForGareClient(partner.gare_rattachement || "") ??
+      getAxisForGareClient(partner.nom) ??
+      "AXE_CENTRE_2";
 
     setRows((prev) => {
       const copy = [...prev];
@@ -656,6 +707,24 @@ export default function InboundPage() {
       }
       return copy;
     });
+  };
+
+  // Changement d'axe province en lot pour les colis de la liste
+  const applyProvinceAxisToIndexes = (indexes: number[], axisCode: string) => {
+    const cibles = new Set(indexes);
+    setRows((prev) =>
+      prev.map((r, i) =>
+        cibles.has(i)
+          ? {
+              ...r,
+              axis: axisCode as LogisticAxis,
+              fluxType: "PROVINCE",
+              isManualAxis: true,
+              isAxisFallback: false,
+            }
+          : r
+      )
+    );
   };
 
   const selectProvinceAxis = (idx: number, axisCode: string) => {
@@ -1367,9 +1436,79 @@ export default function InboundPage() {
             </div>
           </div>
 
+        {/* Saisie assistée par IA (Claude) : coller un texte, les colis sont ajoutés à la grille */}
+        <div className="mb-4 rounded-xl border border-violet-200 bg-violet-50/40 p-4 space-y-2">
+          <div className="text-xs font-bold text-violet-800">
+            ✨ Saisie automatique par IA : collez une liste, un message ou un tableau de colis
+          </div>
+          <textarea
+            value={texteIA}
+            onChange={(e) => setTexteIA(e.target.value)}
+            disabled={analyseIA.enCours || !isSenderSpecified}
+            rows={5}
+            placeholder={"Ex. Rasoa Nirina - 034 12 345 67 - Analakely près pharmacie - 45000 Ar\nRakoto Jean - 032 45 678 90 - Ankorondrano en face Total"}
+            className="w-full px-3 py-2 text-xs border border-violet-200 rounded-xl bg-white focus:outline-none focus:border-violet-500 disabled:opacity-60"
+            data-testid="ai-text-input"
+          />
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={analyserTexteIA}
+              disabled={analyseIA.enCours || !texteIA.trim() || !isSenderSpecified}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              data-testid="ai-text-submit"
+            >
+              {analyseIA.enCours ? "Analyse en cours…" : "Extraire et ajouter les colis"}
+            </button>
+            {analyseIA.message && <span className="text-xs text-emerald-700 font-semibold">{analyseIA.message} Vérifiez-les ci-dessous avant l'enregistrement.</span>}
+            {analyseIA.erreur && <span className="text-xs text-rose-700 font-semibold">{analyseIA.erreur}</span>}
+            {analyseIA.conso && analyseIA.conso.tokens > 0 && (
+              <span className="text-[11px] text-violet-800 bg-white border border-violet-200 rounded-lg px-2 py-1" data-testid="ai-conso">
+                Consommation : {analyseIA.conso.tokens.toLocaleString()} tokens (entrée {analyseIA.conso.prompt.toLocaleString()} • sortie {analyseIA.conso.sortie.toLocaleString()}) • ${analyseIA.conso.cout.toFixed(5)} USD
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Groupe PROVINCE : compteur et changement d'axe en lot */}
+        {rows.some((r) => r.fluxType === "PROVINCE") && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-violet-50 border-2 border-violet-300 border-l-8 border-l-violet-600 rounded-xl px-4 py-3">
+            <div className="text-sm font-black text-violet-900">
+              🚌 Colis PROVINCE : {rows.filter((r) => r.fluxType === "PROVINCE").length}
+            </div>
+            <label className="flex items-center gap-2 text-xs font-bold text-violet-900">
+              Appliquer un axe à tous les colis PROVINCE :
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  if (!e.target.value) return;
+                  applyProvinceAxisToIndexes(
+                    rows.map((r, i) => (r.fluxType === "PROVINCE" ? i : -1)).filter((i) => i >= 0),
+                    e.target.value
+                  );
+                  e.target.value = "";
+                }}
+                className="px-2 py-1 text-xs font-semibold rounded-lg border border-violet-300 bg-white text-slate-800"
+              >
+                <option value="">— Choisir un axe —</option>
+                {provinceAxes.map((pAx) => (
+                  <option key={pAx.code} value={pAx.code}>
+                    {pAx.libelle || pAx.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
         {/* Parcels Cards List (No Horizontal Scroll / No Text Cutting) */}
         <div className="space-y-4">
-          {rows.map((row, idx) => {
+          {/* Colis province regroupés en tête de liste ; les index d'origine restent ceux des gestionnaires */}
+          {rows
+            .map((_, i) => i)
+            .sort((a, b) => (rows[a].fluxType === "PROVINCE" ? 0 : 1) - (rows[b].fluxType === "PROVINCE" ? 0 : 1) || a - b)
+            .map((idx, pos) => {
+            const row = rows[idx];
             const phoneDetect = detectMalagasyPhone(row.recipientPhone);
             const rowTotal =
               (Number(row.merchandiseAmount) || 0) +
@@ -1378,16 +1517,20 @@ export default function InboundPage() {
             return (
               <div
                 key={row.id}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-slate-300 transition-all space-y-4"
+                className={`p-5 rounded-2xl shadow-sm transition-all space-y-4 ${
+                  row.fluxType === "PROVINCE"
+                    ? "bg-violet-50 border-2 border-violet-400 border-l-8 border-l-violet-600"
+                    : "bg-white border border-slate-200 hover:border-slate-300"
+                }`}
               >
                 {/* Row Header */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-2">
                   <div className="flex items-center gap-2">
                     <span className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100 text-blue-800 text-xs font-black">
-                      {idx + 1}
+                      {pos + 1}
                     </span>
                     <span className="text-xs font-bold text-slate-700">
-                      Colis #{idx + 1} • Statut : <span className="text-amber-700 font-bold">EN_DEPOT</span>
+                      Colis #{pos + 1} {row.fluxType === "PROVINCE" ? <span className="ml-1 text-[10px] font-black text-violet-800 bg-violet-200 px-1.5 py-0.5 rounded">PROVINCE</span> : null} • Statut : <span className="text-amber-700 font-bold">EN_DEPOT</span>
                     </span>
                   </div>
 

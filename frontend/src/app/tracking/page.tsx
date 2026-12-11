@@ -445,7 +445,8 @@ export default function TrackingPage() {
     if (fluxFilter !== "ALL") {
       list = list.filter((p) => (p.flux_type || "COD") === fluxFilter);
     }
-    return list;
+    // Colis province regroupés en tête de liste (ordre stable pour le reste)
+    return [...list].sort((a, b) => (a.flux_type === "PROVINCE" ? 0 : 1) - (b.flux_type === "PROVINCE" ? 0 : 1));
   }, [parcels, selectedCourierId, selectedTourId, fluxFilter]);
 
   // Scoped parcels for currently selected tour / courier / agent / flux (used to compute dynamic tab counts and live metrics)
@@ -1671,7 +1672,9 @@ export default function TrackingPage() {
                   key={parcel.id}
                   data-cy={`parcel-row-${parcel.id}`}
                   className={`border rounded-xl p-3.5 shadow-2xs transition duration-150 space-y-2.5 ${
-                    isCompleted
+                    parcel.flux_type === "PROVINCE"
+                      ? "bg-violet-50 border-violet-300 border-l-4 border-l-violet-600 hover:bg-violet-100"
+                      : isCompleted
                       ? "bg-slate-50/80 border-slate-200/90 opacity-75 hover:opacity-90"
                       : isActionable
                       ? "bg-white border-slate-200 hover:border-slate-300 hover:shadow-xs"
@@ -3363,10 +3366,10 @@ export default function TrackingPage() {
                   className="w-full px-3 py-2 text-xs font-medium border border-slate-300 rounded-xl focus:outline-none focus:border-purple-500 bg-white"
                 >
                   <option value="Cotisse Transport">Cotisse Transport (Gare Ambodivona)</option>
-                  <option value="Kofmad">Kofmad (Gare Fasan'ny Karana)</option>
+                  <option value="Kofmad">Kofmad</option>
                   <option value="Besady Plus">Besady Plus (Gare Andohatapenaka)</option>
                   <option value="Trans Texpress">Trans Texpress (Gare Ambodivona)</option>
-                  <option value="Sonatra">Sonatra (Gare Fasan'ny Karana)</option>
+                  <option value="Sonatra">Sonatra</option>
                 </select>
               </div>
 

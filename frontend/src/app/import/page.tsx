@@ -16,14 +16,13 @@ import {
   Download,
   FileDown,
   Building2,
-  ExternalLink,
   AlertCircle,
   X,
   PlusCircle,
   Trash2,
 } from "lucide-react";
 import { detectMalagasyPhone } from "../../lib/phone";
-import { detectAxisClient, isProvinceDestination, registerDynamicGare, syncMasterZones } from "../../lib/axis";
+import { detectAxisClient, isProvinceDestination, registerDynamicGare, syncMasterZones, appliquerConfigDetection } from "../../lib/axis";
 import {
   fetchVendors,
   fetchAxes,
@@ -31,9 +30,9 @@ import {
   createMasterZone,
   createParcelBatch,
   recognizeManifestAI,
+  parseManifestTextAI,
   AIRecognizedParcel,
-  fetchAIConfig,
-  saveAIConfig,
+  fetchDetectionConfig,
 } from "../../lib/api";
 import { OperatorBadge } from "../../components/OperatorBadge";
 import { AxisBadge } from "../../components/AxisBadge";
@@ -146,11 +145,6 @@ export default function ImportPage() {
   }
   const [aiImages, setAiImages] = useState<AIImageItem[]>([]);
   const [isAnalyzingAI, setIsAnalyzingAI] = useState(false);
-  const [aiApiKey, setAiApiKey] = useState("");
-  const [hasSavedDbKey, setHasSavedDbKey] = useState(false);
-  const [isSavingKey, setIsSavingKey] = useState(false);
-  const [keySaveFeedback, setKeySaveFeedback] = useState<string | null>(null);
-  const [showApiKeyInput, setShowApiKeyInput] = useState(false);
   const [aiStatusMessage, setAiStatusMessage] = useState<{
     type: "success" | "error" | "info";
     engine?: string;
@@ -161,6 +155,13 @@ export default function ImportPage() {
     total_tokens?: number;
     estimated_cost_usd?: number;
   } | null>(null);
+
+  // Mots-clés et gares de détection d'axe, lus depuis la base
+  useEffect(() => {
+    fetchDetectionConfig().then((cfg) => {
+      if (cfg) appliquerConfigDetection(cfg);
+    });
+  }, []);
 
   useEffect(() => {
     fetchVendors().then((data) => {
@@ -177,14 +178,6 @@ export default function ImportPage() {
         ));
       }
     });
-    fetchAIConfig().then((cfg) => {
-      if (cfg && cfg.has_saved_key) {
-        setHasSavedDbKey(true);
-        if (cfg.api_key) {
-          setAiApiKey(cfg.api_key);
-        }
-      }
-    }).catch(() => {});
   }, []);
 
   const getAxisTarif = (axisCode: string): number => {
@@ -237,6 +230,26 @@ export default function ImportPage() {
     } finally {
       setIsCreatingSender(false);
     }
+  };
+
+  // Changement d'axe en lot pour un groupe de colis (ex. tous les colis province)
+  const applyAxisToIndexes = (indexes: number[], newAxis: LogisticAxis) => {
+    const newFee = getAxisTarif(newAxis);
+    const cibles = new Set(indexes);
+    setParsedRows((prev) =>
+      prev.map((r) =>
+        cibles.has(r.index)
+          ? {
+              ...r,
+              axis: newAxis,
+              isFallbackAxis: false,
+              fluxType: "PROVINCE",
+              deliveryFee: newFee,
+              totalToCollect: r.merchandiseAmount + newFee,
+            }
+          : r
+      )
+    );
   };
 
   const updateRowAxis = (rowIndex: number, newAxis: LogisticAxis) => {
@@ -423,12 +436,51 @@ export default function ImportPage() {
   };
 
   // Convert extracted AI parcels into ParsedParcelRow
+  // Saisie par texte collé : le texte, même désordonné, est analysé par Claude puis traité comme une photo
+  const [texteIAImport, setTexteIAImport] = useState("");
+  const [isAnalysingTexte, setIsAnalysingTexte] = useState(false);
+
+  const analyserTexteImport = async () => {
+    if (!texteIAImport.trim()) return;
+    setIsAnalysingTexte(true);
+    setAiStatusMessage(null);
+    setImportSuccess(null);
+    setImportError(null);
+    try {
+      const res = await parseManifestTextAI(texteIAImport);
+      if (res.parcels && res.parcels.length > 0) {
+        processExtractedItems(res.parcels);
+        setAiStatusMessage({
+          type: "success",
+          engine: res.engine,
+          model: res.model,
+          text: res.message || `${res.count} colis extraits du texte.`,
+          prompt_tokens: res.prompt_tokens,
+          completion_tokens: res.completion_tokens,
+          total_tokens: res.total_tokens,
+          estimated_cost_usd: res.estimated_cost_usd,
+        });
+        setTexteIAImport("");
+      } else {
+        setAiStatusMessage({ type: "error", text: "Claude n'a trouvé aucun colis dans ce texte." });
+      }
+    } catch (e: any) {
+      setAiStatusMessage({ type: "error", text: e.message || "Erreur lors de l'analyse du texte" });
+    } finally {
+      setIsAnalysingTexte(false);
+    }
+  };
+
   const processExtractedItems = (items: AIRecognizedParcel[]) => {
     const rows: ParsedParcelRow[] = items.map((item, idx) => {
       const rawPhone = item.recipient_phone || "";
       const phoneDetect = detectMalagasyPhone(rawPhone);
       const axisDetect = detectAxisClient(item.delivery_address || "Antananarivo");
-      const isProvince = isProvinceAxis(axisDetect.axis) || isProvinceDestination(item.delivery_address || "");
+      // Type de colis : axe / mots-clés de la base, ou classement de Claude (PROVINCE) si la ville n'est pas connue
+      const isProvince =
+        isProvinceAxis(axisDetect.axis) ||
+        isProvinceDestination(item.delivery_address || "") ||
+        (item.zone || "").toUpperCase() === "PROVINCE";
       const fluxType: FluxType = isProvince ? "PROVINCE" : "COD";
       // Province: COD=0 et frais=0 (à récupérer auprès de l'expéditeur)
       const merchandiseAmount = isProvince ? 0 : (item.merchandise_amount || 0);
@@ -503,35 +555,6 @@ export default function ImportPage() {
     setAiImages([]);
   };
 
-  // Nettoyage intelligent de la clé API saisie par l'utilisateur
-  const cleanApiKey = (raw: string) => {
-    let key = (raw || "").trim();
-    if (key.includes("GEMINI_API_KEY=")) {
-      key = key.split("GEMINI_API_KEY=").pop()?.trim() || "";
-    }
-    return key.replace(/^["'`]|["'`]$/g, "").trim();
-  };
-
-  const handleSaveKeyToDatabase = async () => {
-    const sanitizedKey = cleanApiKey(aiApiKey);
-    if (!sanitizedKey) {
-      alert("Veuillez saisir une clé API Gemini valide avant d'enregistrer.");
-      return;
-    }
-    setIsSavingKey(true);
-    setKeySaveFeedback(null);
-    try {
-      await saveAIConfig(sanitizedKey);
-      setHasSavedDbKey(true);
-      setKeySaveFeedback("✓ Clé API mémorisée en base avec succès !");
-      setTimeout(() => setKeySaveFeedback(null), 4000);
-    } catch (e: any) {
-      setKeySaveFeedback(e.message || "Erreur lors de l'enregistrement de la clé");
-    } finally {
-      setIsSavingKey(false);
-    }
-  };
-
   const handleRunAIRecognition = async () => {
     if (aiImages.length === 0) {
       alert("Veuillez d'abord sélectionner une ou plusieurs photos / scans de bordereau.");
@@ -543,16 +566,9 @@ export default function ImportPage() {
     setImportSuccess(null);
     setImportError(null);
     try {
-      const sanitizedKey = cleanApiKey(aiApiKey);
       const res = await recognizeManifestAI({
         imagesBase64: aiImages.map((img) => img.base64),
-        customApiKey: sanitizedKey || undefined,
-        saveApiKey: Boolean(sanitizedKey),
       });
-
-      if (sanitizedKey) {
-        setHasSavedDbKey(true);
-      }
 
       if (res.parcels && res.parcels.length > 0) {
         processExtractedItems(res.parcels);
@@ -1157,6 +1173,33 @@ export default function ImportPage() {
       {/* MODE B : RECONNAISSANCE IA VISION */}
       {activeMode === "ai_vision" && (
         <div className="space-y-4">
+          {/* Saisie par texte collé (liste, message, tableau, même désordonné) */}
+          <div className="rounded-2xl border border-violet-200 bg-violet-50/40 p-5 space-y-2">
+            <div className="text-sm font-bold text-violet-800">
+              ✨ Ou collez le texte de vos colis (liste, message WhatsApp, tableau copié)
+            </div>
+            <p className="text-xs text-slate-500">
+              Le texte peut être désordonné : Claude repère chaque destinataire, même sans mise en forme.
+            </p>
+            <textarea
+              value={texteIAImport}
+              onChange={(e) => setTexteIAImport(e.target.value)}
+              disabled={isAnalysingTexte || !isSenderSpecified}
+              rows={6}
+              placeholder={"Ex. Rasoa 034 12 345 67 Analakely 45000 Ar\nRakoto - 032 45 678 90 - Ankorondrano en face Total, COD 30000"}
+              className="w-full px-3 py-2 text-xs border border-violet-200 rounded-xl bg-white focus:outline-none focus:border-violet-500 disabled:opacity-60"
+              data-testid="import-ai-text-input"
+            />
+            <button
+              type="button"
+              onClick={analyserTexteImport}
+              disabled={isAnalysingTexte || !texteIAImport.trim() || !isSenderSpecified}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isAnalysingTexte ? "Analyse en cours…" : "Extraire les colis du texte"}
+            </button>
+          </div>
+
           <div className={`bg-white p-8 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/20 text-center space-y-4 transition-all ${!isSenderSpecified ? "opacity-40 grayscale pointer-events-none" : ""}`}>
             <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shadow-xs">
               <Camera className="w-8 h-8" />
@@ -1166,7 +1209,7 @@ export default function ImportPage() {
                 Déposez une Photo ou un Scan Numérisé de votre Liste
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Formats acceptés : JPG, PNG, WEBP, PDF. L'IA Gemini Vision analyse les colonnes, extrait les noms, téléphones malgaches (032/033/034/038), adresses et montants COD.
+                Formats acceptés : JPG, PNG, WEBP, PDF. L'IA Claude Vision analyse les colonnes, extrait les noms, téléphones malgaches (032/033/034/038), adresses et montants COD.
               </p>
             </div>
 
@@ -1260,101 +1303,8 @@ export default function ImportPage() {
               )}
             </div>
 
-            {/* Optional API Key toggle */}
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => setShowApiKeyInput(!showApiKeyInput)}
-                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Key className="w-3 h-3 text-emerald-600" />
-                {showApiKeyInput
-                  ? "Masquer la configuration de clé API"
-                  : hasSavedDbKey
-                  ? "Clé Gemini configurée en base (cliquer pour modifier)"
-                  : "Configurer une clé API Gemini (Optionnel)"}
-                {hasSavedDbKey && (
-                  <span className="px-1.5 py-0.2 text-[9px] font-bold bg-emerald-100 text-emerald-800 rounded border border-emerald-300">
-                    Active en base
-                  </span>
-                )}
-              </button>
-              {showApiKeyInput && (
-                <div className="max-w-lg mx-auto mt-2 p-3.5 bg-white border border-slate-200 rounded-xl shadow-xs text-left space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] font-bold text-slate-700">
-                      Clé API Google Gemini (Vision Multimodale)
-                    </label>
-                    {hasSavedDbKey ? (
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                        ✓ Mémorisée en base
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-                        Non mémorisée
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="password"
-                      placeholder="AIzaSy... (laisser vide pour la clé serveur .env)"
-                      value={aiApiKey}
-                      onChange={(e) => setAiApiKey(cleanApiKey(e.target.value))}
-                      className="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleSaveKeyToDatabase}
-                      disabled={isSavingKey || !aiApiKey.trim()}
-                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-bold text-xs rounded-lg transition-all cursor-pointer flex items-center gap-1 shrink-0"
-                      title="Enregistrer définitivement dans la base de données"
-                    >
-                      {isSavingKey ? "Sauvegarde..." : "💾 Mémoriser en base"}
-                    </button>
-                    {aiApiKey && (
-                      <button
-                        type="button"
-                        onClick={() => setAiApiKey("")}
-                        className="px-2 py-1 text-xs text-slate-500 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-300 cursor-pointer"
-                        title="Effacer le champ"
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                  {keySaveFeedback && (
-                    <p className={`text-[11px] font-bold ${keySaveFeedback.startsWith("✓") ? "text-emerald-600" : "text-rose-600"}`}>
-                      {keySaveFeedback}
-                    </p>
-                  )}
-                  {aiApiKey && aiApiKey.startsWith("sk-") ? (
-                    <div className="text-[11px] text-amber-800 bg-amber-50 p-2.5 rounded-lg border border-amber-200 mt-2 space-y-1">
-                      <p className="font-bold flex items-center gap-1">
-                        ⚠️ Clé DeepSeek détectée (commence par &quot;sk-&quot;)
-                      </p>
-                      <p className="text-[10.5px] leading-relaxed text-slate-600">
-                        Cette interface utilise l&apos;IA de reconnaissance optique multimodale <strong>Google Gemini Vision</strong> (pour lire des photos/scans). Les clés Google sont 100% gratuites et commencent par <code className="font-bold text-emerald-700">AIzaSy...</code>
-                      </p>
-                    </div>
-                  ) : aiApiKey && !aiApiKey.startsWith("AIzaSy") ? (
-                    <p className="text-[11px] text-amber-600 font-medium mt-1">
-                      ⚠️ Note : Une clé Google AI Studio standard commence par <code className="font-bold">AIzaSy</code>.
-                    </p>
-                  ) : null}
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2 pt-2 border-t border-slate-100">
-                    <span>Besoin d'une clé gratuite ?</span>
-                    <a
-                      href="https://aistudio.google.com/app/apikey"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-emerald-600 hover:text-emerald-700 font-bold inline-flex items-center gap-1 hover:underline"
-                    >
-                      Obtenir une clé sur Google AI Studio <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                </div>
-              )}
+            <div className="pt-2 text-[11px] text-slate-500">
+              🔐 La clé et le modèle Claude sont configurés par l'administrateur dans « Clé API &amp; Consommation IA ».
             </div>
           </div>
 
@@ -1410,7 +1360,7 @@ export default function ImportPage() {
                     </div>
                   )}
 
-                {/* Si l'erreur est liée à la clé API Gemini, afficher une aide guidée immédiate */}
+                {/* Si l'erreur est liée à la clé API Claude, afficher une aide guidée immédiate */}
                 {aiStatusMessage.type === "error" &&
                   (aiStatusMessage.text.includes("Clé API") ||
                     aiStatusMessage.text.includes("API key") ||
@@ -1419,25 +1369,14 @@ export default function ImportPage() {
                     <div className="bg-white/90 p-3 rounded-lg border border-rose-200 text-xs text-slate-700 space-y-2 mt-2">
                       <div className="font-bold text-slate-800 flex items-center gap-1.5">
                         <Key className="w-3.5 h-3.5 text-emerald-600" />
-                        Comment résoudre cette erreur de clé API ?
+                        Erreur de clé API Claude
                       </div>
                       <ol className="list-decimal list-inside space-y-1 text-[11px] text-slate-600">
                         <li>
-                          Générez une clé gratuite en 30 secondes sur{" "}
-                          <a
-                            href="https://aistudio.google.com/app/apikey"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-emerald-600 font-bold underline inline-flex items-center gap-0.5"
-                          >
-                            Google AI Studio <ExternalLink className="w-2.5 h-2.5" />
-                          </a>
+                          La clé Claude est gérée par l&apos;administrateur (menu « Clé API &amp; Consommation IA »).
                         </li>
                         <li>
-                          Vérifiez que la clé commence par <code className="bg-slate-100 px-1 py-0.5 rounded font-mono font-bold text-slate-800">AIzaSy...</code>
-                        </li>
-                        <li>
-                          Copiez uniquement la clé (sans guillemets ni préfixe <code className="text-slate-500">GEMINI_API_KEY=</code>)
+                          Si l&apos;erreur persiste, prévenez l&apos;administrateur : la clé est peut-être expirée ou révoquée.
                         </li>
                       </ol>
                     </div>
@@ -1495,6 +1434,37 @@ export default function ImportPage() {
             </div>
           </div>
 
+          {/* Groupe PROVINCE : compteur et changement d'axe en lot */}
+          {parsedRows.some((r) => r.fluxType === "PROVINCE") && (
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-violet-50 border-2 border-violet-300 border-l-8 border-l-violet-600 rounded-xl px-4 py-3">
+              <div className="text-sm font-black text-violet-900">
+                🚌 Colis PROVINCE : {parsedRows.filter((r) => r.fluxType === "PROVINCE").length}
+              </div>
+              <label className="flex items-center gap-2 text-xs font-bold text-violet-900">
+                Appliquer un axe à tous les colis PROVINCE :
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    applyAxisToIndexes(
+                      parsedRows.filter((r) => r.fluxType === "PROVINCE").map((r) => r.index),
+                      e.target.value as LogisticAxis
+                    );
+                    e.target.value = "";
+                  }}
+                  className="px-2 py-1 text-xs font-semibold rounded-lg border border-violet-300 bg-white text-slate-800"
+                >
+                  <option value="">— Choisir un axe —</option>
+                  {axesList.filter((a) => isProvinceAxis(a.code)).map((a) => (
+                    <option key={a.code} value={a.code}>
+                      {a.libelle || a.code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
@@ -1517,12 +1487,23 @@ export default function ImportPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-medium">
-                {parsedRows.map((row) => (
+                {[...parsedRows].sort((a, b) => (a.fluxType === "PROVINCE" ? 0 : 1) - (b.fluxType === "PROVINCE" ? 0 : 1)).map((row) => (
                   <tr
                     key={row.index}
-                    className={row.hasErrors ? "bg-rose-50/70" : "hover:bg-slate-50"}
+                    className={
+                      row.hasErrors
+                        ? "bg-rose-50/70"
+                        : row.fluxType === "PROVINCE"
+                        ? "bg-violet-50 hover:bg-violet-100 border-l-4 border-violet-600"
+                        : "hover:bg-slate-50"
+                    }
                   >
-                    <td className="py-2.5 px-3 font-bold text-slate-400">{row.index}</td>
+                    <td className="py-2.5 px-3 font-bold text-slate-400">
+                      {row.index}
+                      {row.fluxType === "PROVINCE" && (
+                        <span className="ml-1.5 text-[10px] font-black text-violet-800 bg-violet-200 px-1.5 py-0.5 rounded">PROVINCE</span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3">
                       {row.hasErrors ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-300">
