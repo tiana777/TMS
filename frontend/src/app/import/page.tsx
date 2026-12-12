@@ -22,7 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { detectMalagasyPhone } from "../../lib/phone";
-import { detectAxisClient, isProvinceDestination, registerDynamicGare, syncMasterZones, appliquerConfigDetection, trouverGareProvince } from "../../lib/axis";
+import { detectAxisClient, isProvinceDestination, registerDynamicGare, syncMasterZones, appliquerConfigDetection, trouverGareProvince, trouverGareOuVille } from "../../lib/axis";
 import {
   fetchVendors,
   fetchAxes,
@@ -242,6 +242,28 @@ export default function ImportPage() {
     }
   };
 
+  // Changement de gare / coopérative sur une ligne : le colis reste de type PROVINCE
+  const updateRowGare = (rowIndex: number, gareNom: string) => {
+    const gare = provinceGares.find((g) => g.nom === gareNom);
+    if (!gare || !gare.axe_code) return;
+    setParsedRows((prev) =>
+      prev.map((r) =>
+        r.index === rowIndex
+          ? {
+              ...r,
+              axis: gare.axe_code as LogisticAxis,
+              isFallbackAxis: false,
+              gareProvince: gare.nom,
+              fluxType: "PROVINCE",
+              deliveryFee: 0,
+              merchandiseAmount: 0,
+              totalToCollect: 0,
+            }
+          : r
+      )
+    );
+  };
+
   // Affectation en lot d'une gare / coopérative de Tana à des colis province (même liste que la réception)
   const applyGareToIndexes = (indexes: number[], gareNom: string) => {
     const gare = provinceGares.find((g) => g.nom === gareNom);
@@ -302,6 +324,12 @@ export default function ImportPage() {
     setIsCreateZoneModalOpen(true);
   };
 
+  // Ajout d'une nouvelle gare / coopérative depuis une ligne province
+  const handleOpenAddGareModal = (row: ParsedParcelRow) => {
+    handleOpenAddZoneModal(row);
+    setNewZoneType("gare");
+  };
+
   const handleCreateZone = async () => {
     const cleanName = newZoneName.trim();
     if (!cleanName || !newZoneAxis) return;
@@ -323,9 +351,29 @@ export default function ImportPage() {
         destinations: newZoneDestinations.trim() || undefined,
       });
 
+      const estGareProvince = newZoneType === "gare" || newZoneType === "cooperative";
+      if (estGareProvince) {
+        setProvinceGares((prev) => [
+          ...prev.filter((g) => g.nom !== (created.nom || cleanName)),
+          { id: created.id, nom: created.nom || cleanName, type: newZoneType, axe_code: newZoneAxis },
+        ]);
+      }
+
       setParsedRows((prev) =>
         prev.map((row) => {
           const addressMatches = row.deliveryAddress.trim().toLowerCase() === cleanName.toLowerCase();
+          if (estGareProvince && row.index === zoneTargetRowIndex) {
+            return {
+              ...row,
+              axis: newZoneAxis as LogisticAxis,
+              isFallbackAxis: false,
+              gareProvince: created.nom || cleanName,
+              fluxType: "PROVINCE" as FluxType,
+              merchandiseAmount: 0,
+              deliveryFee: 0,
+              totalToCollect: 0,
+            };
+          }
           if (addressMatches || row.index === zoneTargetRowIndex) {
             const isProvince = isProvinceAxis(newZoneAxis) || isProvinceDestination(row.deliveryAddress);
             const fluxType: FluxType = isProvince ? "PROVINCE" : "COD";
@@ -428,8 +476,8 @@ export default function ImportPage() {
     setParsedRows((prev) =>
       prev.map((r) => {
         if (r.index !== rowIndex) return r;
-        const prov = isProvinceAxis(axisDetect.axis) || isProvinceDestination(deliveryAddress || "");
-        const gareA = prov ? trouverGareProvince(deliveryAddress || "") : null;
+        const gareA = trouverGareOuVille(deliveryAddress || "");
+        const prov = gareA !== null || isProvinceAxis(axisDetect.axis) || isProvinceDestination(deliveryAddress || "");
         const mAmount = prov ? 0 : r.merchandiseAmount;
         const fee = prov ? 0 : (r.deliveryFee > 0 ? r.deliveryFee : axisDetect.fee);
         return {
@@ -501,11 +549,12 @@ export default function ImportPage() {
       const phoneDetect = detectMalagasyPhone(rawPhone);
       const axisDetect = detectAxisClient(item.delivery_address || "Antananarivo");
       // Type de colis : axe / mots-clés de la base, ou classement de Claude (PROVINCE) si la ville n'est pas connue
+      const gareAi = trouverGareOuVille(item.delivery_address || "");
       const isProvince =
+        gareAi !== null ||
         isProvinceAxis(axisDetect.axis) ||
         isProvinceDestination(item.delivery_address || "") ||
         (item.zone || "").toUpperCase() === "PROVINCE";
-      const gareAi = isProvince ? trouverGareProvince(item.delivery_address || "") : null;
       const fluxType: FluxType = isProvince ? "PROVINCE" : "COD";
       // Province: COD=0 et frais=0 (à récupérer auprès de l'expéditeur)
       const merchandiseAmount = isProvince ? 0 : (item.merchandise_amount || 0);
@@ -686,8 +735,8 @@ export default function ImportPage() {
       const axisDetect = detectAxisClient(address);
       const parsedFee = colFee >= 0 ? parseNumber(row[colFee]) : 0;
       const rawFee = parsedFee > 0 ? parsedFee : getAxisTarif(axisDetect.axis);
-      const isProvinceRow = isProvinceAxis(axisDetect.axis) || isProvinceDestination(address);
-      const gareEx = isProvinceRow ? trouverGareProvince(address) : null;
+      const gareEx = trouverGareOuVille(address);
+      const isProvinceRow = gareEx !== null || isProvinceAxis(axisDetect.axis) || isProvinceDestination(address);
       const fluxType: FluxType = isProvinceRow ? "PROVINCE" : "COD";
 
       let hasErrors = false;
@@ -1523,7 +1572,7 @@ export default function ImportPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-medium">
-                {[...parsedRows].sort((a, b) => (a.fluxType === "PROVINCE" ? 0 : 1) - (b.fluxType === "PROVINCE" ? 0 : 1)).map((row) => (
+                {parsedRows.map((row) => (
                   <tr
                     key={row.index}
                     className={
@@ -1607,9 +1656,38 @@ export default function ImportPage() {
                           </button>
                         </div>
                       )}
-                      {row.gareProvince && (
-                        <div className="mb-1 text-[10px] font-bold text-violet-700">🚌 {row.gareProvince}</div>
-                      )}
+                      {row.fluxType === "PROVINCE" ? (
+                        <>
+                          <div className="mb-1 text-[10px] font-bold text-violet-700">
+                            🚌 {row.gareProvince ? row.gareProvince : "Gare / coopérative à préciser"} · {row.axis}
+                          </div>
+                          <select
+                            value={provinceGares.find((g) => g.nom === row.gareProvince)?.nom || ""}
+                            onChange={(e) => updateRowGare(row.index, e.target.value)}
+                            className="px-2 py-1 text-xs font-semibold rounded-lg border border-violet-300 bg-white text-slate-800"
+                          >
+                            <option value="">-- Gare / coopérative --</option>
+                            <optgroup label="🏢 Gares Routières">
+                              {provinceGares.filter((g) => g.type === "gare").map((g) => (
+                                <option key={g.id} value={g.nom}>{g.nom}</option>
+                              ))}
+                            </optgroup>
+                            <optgroup label="🚌 Coopératives">
+                              {provinceGares.filter((g) => g.type === "cooperative").map((g) => (
+                                <option key={g.id} value={g.nom}>{g.nom}</option>
+                              ))}
+                            </optgroup>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAddGareModal(row)}
+                            title="Ajouter une nouvelle gare ou coopérative"
+                            className="mt-1 inline-flex items-center gap-1 rounded-md border border-violet-300 bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-800 hover:bg-violet-100"
+                          >
+                            <PlusCircle className="h-3 w-3" /> Nouvelle gare
+                          </button>
+                        </>
+                      ) : (
                       <select
                         value={row.axis}
                         onChange={(e) => updateRowAxis(row.index, e.target.value as LogisticAxis)}
@@ -1625,6 +1703,7 @@ export default function ImportPage() {
                           <option value={row.axis}>{row.axis}</option>
                         )}
                       </select>
+                      )}
                     </td>
                     <td className="py-2.5 px-3">
                       <input
