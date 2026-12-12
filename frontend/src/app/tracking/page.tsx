@@ -1955,7 +1955,7 @@ export default function TrackingPage() {
                             ? "🏢 COD Quai"
                             : parcel.encaissement_lieu === "DIRECT_VENDEUR"
                               ? `🏪 COD Expéditeur (${parcel.repartition_vendeur || "COD_SEUL"})`
-                              : "🛵 COD Livreur"}
+                              : parcel.flux_type === "PROVINCE" ? "📋 Frais à récupérer expéditeur" : "🛵 COD Livreur"}
                         </span>
                       )}
                       {parcel.courier_id && (
@@ -2126,7 +2126,7 @@ export default function TrackingPage() {
                               ? "🏢 COD au Quai"
                               : parcel.encaissement_lieu === "DIRECT_VENDEUR"
                                 ? `🏪 COD Expéditeur (${parcel.repartition_vendeur || "COD_SEUL"})`
-                                : "🛵 COD Livreur"}
+                                : parcel.flux_type === "PROVINCE" ? "📋 Frais à récupérer expéditeur" : "🛵 COD Livreur"}
                           </span>
                         </span>
                       )}
