@@ -104,15 +104,17 @@ class Parcel:
         (frais_prepayes_vendeur=True), le livreur n'encaisse que la marchandise auprès du client.
         Les frais de port restent dus par l'expéditeur et sont automatiquement déduits lors du reversement.
         """
-        if self.frais_prepayes_vendeur:
+        if self.frais_prepayes_vendeur or self.flux_type == FluxType.PROVINCE:
             return self.merchandise_amount
         return self.merchandise_amount + self.delivery_fee
 
     def collection_split(self) -> dict[str, Money]:
-        """Split the client payment by collection location and COD/fee component."""
+        """Split the client payment by collection location and COD/fee component.
+        Flux PROVINCE : le livreur n'encaisse jamais les frais (dus par l'expéditeur
+        ou déjà payés au caisse)."""
         zero = Money.zero()
         merchandise = self.merchandise_amount
-        fee = zero if self.frais_prepayes_vendeur else self.delivery_fee
+        fee = zero if (self.frais_prepayes_vendeur or self.flux_type == FluxType.PROVINCE) else self.delivery_fee
         location = self.encaissement_lieu or "LIVREUR"
 
         split = {

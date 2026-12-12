@@ -266,16 +266,17 @@ class ParcelUseCases:
         flux_type = FluxType(dto.flux_type) if dto.flux_type in [f.value for f in FluxType] else FluxType.COD
         is_province = flux_type == FluxType.PROVINCE
 
+        # Frais de livraison : tarif saisi, sinon tarif détecté (zone / mot-clé / défaut)
+        final_fee = (
+            dto.delivery_fee
+            if (dto.delivery_fee is not None and dto.delivery_fee > 0)
+            else AxisAutoDetector.detect_fee(dto.delivery_address, db=self.db)
+        )
         if is_province:
-            # Province: COD=0 et frais=0 (à récupérer auprès de l'expéditeur)
-            final_fee = 0
+            # Province : pas de COD (marchandise = 0). Les frais sont dus par l'expéditeur
+            # (déduits au reversement) ou déjà encaissés au caisse : le livreur n'encaisse rien.
             merchandise_amount = 0
         else:
-            final_fee = (
-                dto.delivery_fee
-                if (dto.delivery_fee is not None and dto.delivery_fee > 0)
-                else AxisAutoDetector.detect_fee(dto.delivery_address, db=self.db)
-            )
             merchandise_amount = dto.merchandise_amount
 
         rec_id = dto.receptionniste_id if dto.receptionniste_id is not None else user_id
@@ -360,6 +361,7 @@ class ParcelUseCases:
             receptionniste_nom=rec_nom,
             observation=dto.observation,
             encaissement_lieu=dto.encaissement_lieu or "LIVREUR",
+            # True = frais déjà payés au caisse (non déduits au reversement). False = à récupérer à l'expéditeur.
             frais_prepayes_vendeur=bool(dto.frais_prepayes_vendeur),
         )
 

@@ -446,6 +446,8 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       cy.get('[data-cy="collection-location-vendor"]').click();
       cy.get('[data-cy="vendor-split-cod_seul"]').click();
       cy.get('[data-cy="payment-method-mvola"]').click();
+      // Référence de transaction obligatoire pour un encaissement virtuel (hors livreur)
+      cy.get('input[placeholder^="Ex: Ref MVola"]').type("MVO-TEST-301");
       cy.get('[data-cy="btn-confirm-deliver"]').click();
     });
 
@@ -505,7 +507,9 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
 
     cy.wait("@cancelParcel").its("request.body").should((body) => {
       expect(body.status).to.equal("ANNULE_RETOUR");
-      expect(body.incident_reason).to.equal("Refus client : article non conforme");
+      // Règle : un colis avec frais => frais à réclamer chez l'expéditeur (ajouté au motif)
+      expect(body.incident_reason).to.contain("Refus client : article non conforme");
+      expect(body.incident_reason).to.contain("Frais à réclamer chez l'expéditeur");
     });
 
     cy.get('[data-cy="parcel-row-303"]').within(() => {
@@ -557,7 +561,11 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.get('[data-cy="modal-deliver"]').should("be.visible");
     cy.get('[data-cy="modal-deliver"]').within(() => {
       cy.contains("40 000 Ar").should("be.visible");
+      // Mobile money uniquement au siège (quai) ou chez l'expéditeur, jamais par le livreur
+      cy.get('[data-cy="collection-location-siege"]').click();
       cy.get('[data-cy="payment-method-mvola"]').click();
+      // Référence de transaction obligatoire pour un encaissement virtuel
+      cy.get('input[placeholder^="Ex: Ref MVola"]').type("MVO-PROV-304");
       cy.get('[data-cy="btn-confirm-deliver"]').click();
     });
 
@@ -601,7 +609,8 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
 
     cy.wait("@cancelParcel").its("request.body").should((body) => {
       expect(body.status).to.equal("ANNULE_RETOUR");
-      expect(body.incident_reason).to.equal("Client parti en voyage imprévu à Antsirabe");
+      expect(body.incident_reason).to.contain("Client parti en voyage imprévu à Antsirabe");
+      expect(body.incident_reason).to.contain("Frais à réclamer chez l'expéditeur");
     });
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer la validation du refus avec motif personnalisé dynamique
@@ -673,7 +682,8 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
     cy.get('[data-cy="payment-method-mvola"]').click();
 
     // La boîte de vérification Mobile Money s'affiche
-    cy.get('[data-cy="mobile-money-verification-box"]').should("be.visible");
+    // La boîte est dans la modale, potentiellement sous la zone visible : on la fait défiler
+    cy.get('[data-cy="mobile-money-verification-box"]').scrollIntoView().should("be.visible");
 
     // Saisir un numéro Orange (032) alors qu'on encaisse par MVola (Telma)
     cy.get('[data-cy="mobile-money-phone-input"]')
@@ -684,13 +694,13 @@ describe("Écran 05 : Pointage Terrain & Écran 06 : Cockpit KPIs - Tests E2E Cy
       .and("contain", "ORANGE")
       .and("contain", "Attention");
 
-    // Saisir un numéro Airtel (034) conforme
+    // Saisir un numéro Airtel (033) : 034 est Telma, Airtel = 033 / 035
     cy.get('[data-cy="mobile-money-phone-input"]')
       .clear()
-      .type("0341234567");
+      .type("0331234567");
     cy.get('[data-cy="mm-phone-success"]')
       .should("be.visible")
-      .and("contain", "034 12 345 67")
+      .and("contain", "033 12 345 67")
       .and("contain", "AIRTEL")
       .and("contain", "Attention");
 

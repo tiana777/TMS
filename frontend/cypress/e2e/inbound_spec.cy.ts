@@ -151,7 +151,8 @@ describe("Module Inbound & Import - Simulation Automatique Cypress", () => {
     cy.get('[data-testid="badge-operator-orange"]').should("be.visible").and("contain", "ORANGE");
 
     // Type address with province/station keyword
-    cy.get('[data-testid="input-address-1"]').type("Gare Ambodivona vers Tamatave");
+    // Nom exact de la gare en base (sinon l'app propose de créer un doublon « Gare Ambodivona »)
+    cy.get('[data-testid="input-address-1"]').type("Gare Routière Ambodivona vers Tamatave");
     cy.wait(500);
     // Règle métier : une destination régionale est rattachée à l'axe de sa gare de départ (Ambodivona → Centre Ville 2)
     cy.get('[data-testid="badge-axis-axe_centre_2"]').should("be.visible");

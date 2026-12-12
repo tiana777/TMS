@@ -37,7 +37,9 @@ class PayoutUseCases:
         """
         merchandise = int(parcel.montant_marchandise or 0)
         delivery_fee = int(parcel.frais_livraison or 0)
-        effective_fee = 0 if bool(getattr(parcel, "frais_prepayes_vendeur", False)) else delivery_fee
+        is_province = getattr(parcel, "type_flux", None) == "PROVINCE"
+        # Frais encaissés par le livreur/quai : jamais pour un colis province (dus par l'expéditeur ou payés au caisse)
+        effective_fee = 0 if (bool(getattr(parcel, "frais_prepayes_vendeur", False)) or is_province) else delivery_fee
         location = parcel.encaissement_lieu or "LIVREUR"
         repartition = parcel.repartition_vendeur or "COD_SEUL"
 

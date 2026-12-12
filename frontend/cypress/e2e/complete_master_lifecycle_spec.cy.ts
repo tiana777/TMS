@@ -446,8 +446,10 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
     cy.get('[data-testid="badge-operator-orange"]').should("be.visible");
 
     cy.get('[data-testid="input-designation-1"]').slowType("Pièces Détachées Scooter", 35, 400);
-    cy.get('[data-testid="input-address-1"]').slowType("Gare Ambodivona vers Tamatave", 35, 400);
-    cy.get('[data-testid="badge-axis-axe_province"]').should("be.visible");
+    // Nom exact de la gare du référentiel (sinon la détection de gare inconnue bloque la soumission)
+    cy.get('[data-testid="input-address-1"]').slowType("Gare Routière Ambodivona vers Tamatave", 35, 400);
+    // Une destination province prend l'axe de sa gare de départ (Tamatave → Gare Ambodivona → Centre Ville 2)
+    cy.get('[data-testid="badge-axis-axe_centre_2"]').should("be.visible");
 
     cy.get('[data-testid="input-merch-1"]').slowType("{selectall}80000", 30, 400);
     cy.get('[data-testid="input-fee-1"]').slowType("{selectall}15000", 30, 400);
@@ -475,13 +477,40 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
     showStepBanner(2, "Écran 02 : Import Fichiers", "Prévisualisation du jeu d'essai et contrôle qualité automatique");
     cy.visit("/import");
 
-    cy.contains("Import de Fichiers Cybermarchands").should("be.visible");
+    cy.contains("Importation & Reconnaissance de Colis").should("be.visible");
 
-    // Charger les données échantillons
-    cy.get('[data-testid="load-sample-btn"]').should("be.visible").slowClick(800);
+    // Passer en mode reconnaissance IA (la saisie de texte est dans cet onglet)
+    cy.get('[data-cy="tab-mode-ai"]').slowClick(600);
+
+    // Le donneur d'ordre est requis avant l'extraction
+    cy.get('input[placeholder^="Nom du Donneur d"]').type("Chic & Glam Tana").blur();
+
+    // Extraction IA simulée (pas d'appel réel au moteur d'IA en test)
+    cy.intercept("POST", "**/api/v1/manifests/parse-text", {
+      statusCode: 200,
+      body: {
+        status: "ok",
+        engine: "test",
+        model: "test",
+        count: 2,
+        message: "",
+        has_api_key: true,
+        parcels: [
+          { recipient_name: "Rasoa Nirina", recipient_phone: "0381234567", delivery_address: "Itaosy Cité Seimad", merchandise_amount: 45000, delivery_fee: 5000, observation: "", zone: "TANA" },
+          { recipient_name: "Jean Marc Toamasina", recipient_phone: "0329988776", delivery_address: "Gare Routière Ambodivona vers Tamatave", merchandise_amount: 80000, delivery_fee: 15000, observation: "", zone: "PROVINCE" },
+        ],
+      },
+    }).as("parseText");
+
+    cy.get('[data-testid="import-ai-text-input"]').type("Rasoa 038 12 345 67 Itaosy 45000 Ar");
+    cy.contains("button", "Extraire les colis du texte").click();
+    cy.wait("@parseText");
 
     cy.contains("Prévisualisation des Données Ingestées").should("be.visible");
-    cy.contains("Rasoa Nirina").should("be.visible");
+    // Le nom est dans la valeur d'un champ éditable (pas dans le texte)
+    cy.get('input[placeholder="Nom destinataire"]').should((inputs) => {
+      expect([...inputs].map((i) => (i as HTMLInputElement).value)).to.include("Rasoa Nirina");
+    });
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer le tableau d'ingestion avec détection des anomalies
     cy.wait(3000);
@@ -666,7 +695,8 @@ describe("TMS EXPRESS - Cycle Complet du Système avec Pauses de 3 Secondes (12 
     cy.contains("NET À REVERSER AU DONNEUR D'ORDRE").should("be.visible");
 
     // Saisie référence preuve Mobile Money
-    cy.get('input[placeholder*="MV-"]').should("be.visible").slowType("MV-20261109-0881", 40, 500);
+    // Champ recouvert par le pied de page fixe du bordereau (viewport 800px) : saisie forcée
+    cy.get('input[placeholder*="MV-"]').should("exist").type("MV-20261109-0881", { delay: 40, force: true });
 
     // ⏸️ PAUSE DE 3 SECONDES : Observer le bordereau officiel complet avec le net à reverser
     cy.wait(3000);

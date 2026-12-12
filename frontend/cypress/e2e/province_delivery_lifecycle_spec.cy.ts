@@ -491,6 +491,8 @@ describe("Livraison Province E2E - Cycle Complet Inbound Gare Chauffeur COD Cais
     cy.wait(3000);
 
     cy.get('[data-cy="modal-deliver"]').within(() => {
+      // Référence de transaction obligatoire pour un encaissement virtuel
+      cy.get('input[placeholder^="Ex: Ref MVola"]').type("MVO-PROV-COD");
       cy.get('[data-cy="btn-confirm-deliver"]').slowClick(1000);
     });
 

@@ -251,6 +251,7 @@ export default function ReferentielPage() {
   const [partnerName, setPartnerName] = useState<string>("");
   const [partnerType, setPartnerType] = useState<string>("COOPERATIVE");
   const [partnerContact, setPartnerContact] = useState<string>("");
+  const [partnerTarif, setPartnerTarif] = useState<string>("");
   const [partnerStation, setPartnerStation] = useState<string>("");
 
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -604,6 +605,34 @@ export default function ReferentielPage() {
     }
   }
 
+  // Tarif de livraison : uniquement pour les quartiers des axes urbains (Tana), pas les gares/coopératives
+  async function handleZoneTarifSave(zone: ZoneDetail, value: string) {
+    if (!selectedAxisForZone) return;
+    const tarif = Number(value);
+    if (!value.trim() || !Number.isFinite(tarif) || tarif < 0) {
+      alert("Le tarif doit être un montant positif.");
+      return;
+    }
+    if (tarif === zone.tarif_livraison) return;
+
+    try {
+      const updated = await updateMasterZone(zone.id, {
+        nom: zone.nom,
+        axe_code: selectedAxisForZone.code,
+        tarif_livraison: tarif,
+      });
+      setSelectedAxisForZone({
+        ...selectedAxisForZone,
+        zones_detail: selectedAxisForZone.zones_detail?.map((z) =>
+          z.id === zone.id ? { ...z, tarif_livraison: updated.tarif_livraison } : z
+        ),
+      });
+      await loadData();
+    } catch (err: any) {
+      alert(err.message || "Erreur lors de la mise à jour du tarif.");
+    }
+  }
+
   async function handleRemoveZone(zone: ZoneDetail | { id?: number; nom: string }) {
     if (!selectedAxisForZone) return;
     if (!confirm(`Retirer le quartier "${zone.nom}" de cet axe ?`)) return;
@@ -628,6 +657,7 @@ export default function ReferentielPage() {
     setPartnerName("");
     setPartnerType("COOPERATIVE");
     setPartnerContact("");
+    setPartnerTarif("");
     setPartnerStation("Ambodivona");
     setIsAddPartnerModalOpen(true);
   }
@@ -680,7 +710,8 @@ export default function ReferentielPage() {
         nom: partnerName.trim(),
         type: zoneType,
         axe_code: axeCode,
-        tarif_livraison: 0,
+        // Vide = ne pas modifier (mise à jour) ou tarif par défaut (création)
+        tarif_livraison: partnerTarif.trim() ? Number(partnerTarif) : undefined,
         destinations: partnerContact.trim() || undefined,
       };
 
@@ -1226,6 +1257,7 @@ export default function ReferentielPage() {
                               setPartnerType(isGare ? "GARE" : "COOPERATIVE");
                               setPartnerStation(z.axe_code || "AXE_CENTRE_2");
                               setPartnerContact(z.destinations || "");
+                              setPartnerTarif(String(z.tarif_livraison || 3000));
                               setIsAddPartnerModalOpen(true);
                             }}
                             className="p-1 text-slate-500 hover:text-purple-700 hover:bg-purple-50 rounded transition cursor-pointer"
@@ -2326,6 +2358,19 @@ export default function ReferentielPage() {
                         {detail?.type === "cooperative" && <span>🤝</span>}
                         <span>{zoneName}</span>
                         {canManage && detail && (
+                          <input
+                            key={`tarif-${detail.id}-${detail.tarif_livraison}`}
+                            type="number"
+                            min={0}
+                            step={500}
+                            defaultValue={detail.tarif_livraison || 3000}
+                            onBlur={(e) => handleZoneTarifSave(detail, e.target.value)}
+                            title="Tarif de livraison (Ar)"
+                            aria-label={`Tarif de ${zoneName}`}
+                            className="w-20 text-[11px] font-semibold border border-slate-300 rounded px-1 py-0 bg-white text-right"
+                          />
+                        )}
+                        {canManage && detail && (
                           <button
                             type="button"
                             onClick={() => handleRemoveZone(detail)}
@@ -2470,6 +2515,21 @@ export default function ReferentielPage() {
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-700 font-semibold mb-1 uppercase tracking-wider text-[11px]">
+                  Tarif de livraison (Ar) :
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  placeholder="ex: 3000"
+                  value={partnerTarif}
+                  onChange={(e) => setPartnerTarif(e.target.value)}
+                  className="w-full text-xs font-semibold border border-slate-300 rounded-lg px-3 py-2 outline-none focus:border-purple-500 bg-white"
+                />
               </div>
 
               <div>

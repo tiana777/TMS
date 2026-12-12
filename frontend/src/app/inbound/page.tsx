@@ -187,7 +187,8 @@ export default function InboundPage() {
 
   // Detect unknown gares/cooperatives in rows
   const detectUnknownGares = async (inboundRows: InboundRow[]) => {
-    const garePattern = /gare\s+([a-zà-ÿ\-]+)/i;
+    // Nom de gare = 1 à 4 mots (ex. « Gare Routière Ambodivona »), arrêt avant « vers / via / pour »
+    const garePattern = /gare\s+((?:(?!vers\b|via\b|pour\b)[a-zà-ÿ\-']+\s*){1,4})/i;
     const coopPattern = /(?:coop|coopérative|cooperative)\s+([a-zà-ÿ\-]+)/i;
     const detected: { name: string; axis: string; type: string }[] = [];
     const existingNames = new Set<string>();
@@ -196,7 +197,7 @@ export default function InboundPage() {
       const addr = row.deliveryAddress || "";
       const gareMatch = addr.match(garePattern);
       const coopMatch = addr.match(coopPattern);
-      const name = gareMatch?.[1] || coopMatch?.[1];
+      const name = (gareMatch?.[1] || coopMatch?.[1])?.trim();
       if (name) {
         const fullName = (gareMatch ? "Gare " : "Coopérative ") + name.charAt(0).toUpperCase() + name.slice(1);
         if (!existingNames.has(fullName.toLowerCase())) {

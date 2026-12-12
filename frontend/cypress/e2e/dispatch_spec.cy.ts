@@ -349,6 +349,10 @@ describe("Module Dispatching, Tournées & Feuilles de Route (Écrans 03 & 04) - 
     cy.contains("Synthèse WhatsApp Tournée").should("be.visible");
     cy.contains("TMS EXPRESS - FEUILLE DE ROUTE").should("be.visible");
     cy.contains("RAKOTO Jean").should("be.visible");
+    // Le presse-papiers n'est pas accordé en headless : on stubbe writeText pour simuler une copie réussie
+    cy.window().then((win) => {
+      cy.stub(win.navigator.clipboard, "writeText").resolves();
+    });
     cy.get('[data-cy="copy-whatsapp-btn"]').should("be.visible").click();
     cy.contains("Texte Copié !").should("be.visible");
     cy.get('[data-cy="open-whatsapp-link"]').should("be.visible").and("have.attr", "href");
