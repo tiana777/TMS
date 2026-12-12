@@ -53,6 +53,7 @@ interface ParsedParcelRow {
   axis: LogisticAxis;
   isFallbackAxis?: boolean;
   gareProvince?: string;
+  photoId?: string;
   fluxType: FluxType;
   merchandiseAmount: number;
   deliveryFee: number;
@@ -147,6 +148,7 @@ export default function ImportPage() {
     name: string;
   }
   const [aiImages, setAiImages] = useState<AIImageItem[]>([]);
+  const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [isAnalyzingAI, setIsAnalyzingAI] = useState(false);
   const [aiStatusMessage, setAiStatusMessage] = useState<{
     type: "success" | "error" | "info";
@@ -543,7 +545,7 @@ export default function ImportPage() {
     }
   };
 
-  const processExtractedItems = (items: AIRecognizedParcel[]) => {
+  const processExtractedItems = (items: (AIRecognizedParcel & { photoId?: string })[]) => {
     const rows: ParsedParcelRow[] = items.map((item, idx) => {
       const rawPhone = item.recipient_phone || "";
       const phoneDetect = detectMalagasyPhone(rawPhone);
@@ -577,6 +579,7 @@ export default function ImportPage() {
         operator: phoneDetect.operator,
         isValidPhone: phoneDetect.isValid,
         deliveryAddress: item.delivery_address || "Antananarivo",
+        photoId: item.photoId,
         axis: gareAi ? gareAi.axis : axisDetect.axis,
         isFallbackAxis: axisDetect.isFallback,
         gareProvince: gareAi ? `${gareAi.name} (${gareAi.ville})` : undefined,
@@ -641,26 +644,44 @@ export default function ImportPage() {
     setImportSuccess(null);
     setImportError(null);
     try {
-      const res = await recognizeManifestAI({
-        imagesBase64: aiImages.map((img) => img.base64),
-      });
+      // Une photo après l'autre : chaque colis reçoit l'identifiant de sa photo
+      const tousLesColis: (AIRecognizedParcel & { photoId?: string })[] = [];
+      const erreurs: string[] = [];
+      let dernierRes: any = null;
+      let tokensTotal = 0;
+      let coutTotal = 0;
+      for (let i = 0; i < aiImages.length; i++) {
+        const img = aiImages[i];
+        setAiStatusMessage({ type: "info", text: `Analyse de la photo ${i + 1}/${aiImages.length}...` });
+        try {
+          const res = await recognizeManifestAI({ imagesBase64: [img.base64] });
+          dernierRes = res;
+          tokensTotal += res.total_tokens || 0;
+          coutTotal += res.estimated_cost_usd || 0;
+          (res.parcels || []).forEach((p) => tousLesColis.push({ ...p, photoId: img.id }));
+        } catch (err: any) {
+          erreurs.push(`photo ${i + 1} : ${err.message || "erreur"}`);
+        }
+      }
 
-      if (res.parcels && res.parcels.length > 0) {
-        processExtractedItems(res.parcels);
+      if (tousLesColis.length > 0) {
+        processExtractedItems(tousLesColis);
         setAiStatusMessage({
-          type: "success",
-          engine: res.engine,
-          model: res.model,
-          text: res.message || `${res.count} colis extraits avec succès depuis ${aiImages.length} photo(s) !`,
-          prompt_tokens: res.prompt_tokens,
-          completion_tokens: res.completion_tokens,
-          total_tokens: res.total_tokens,
-          estimated_cost_usd: res.estimated_cost_usd,
+          type: erreurs.length > 0 ? "error" : "success",
+          engine: dernierRes?.engine,
+          model: dernierRes?.model,
+          text:
+            `${tousLesColis.length} colis extraits depuis ${aiImages.length} photo(s).` +
+            (erreurs.length > 0 ? ` À relancer : ${erreurs.join(" ; ")}` : ""),
+          total_tokens: tokensTotal,
+          estimated_cost_usd: coutTotal,
         });
       } else {
         setAiStatusMessage({
-          type: "info",
-          text: "Aucun colis n'a pu être extrait des documents fournis.",
+          type: erreurs.length > 0 ? "error" : "info",
+          text: erreurs.length > 0
+            ? `Échec : ${erreurs.join(" ; ")}`
+            : "Aucun colis n'a pu être extrait des documents fournis.",
         });
       }
     } catch (e: any) {
@@ -1550,7 +1571,24 @@ export default function ImportPage() {
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <div className="flex gap-4 items-start">
+          {/* Photo du colis sélectionné (à gauche du tableau) */}
+          <div className="w-64 shrink-0 sticky top-4">
+            {(() => {
+              const photo = aiImages.find((img) => img.id === selectedPhotoId);
+              return photo ? (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-600">Photo du colis sélectionné</div>
+                  <img src={photo.base64} alt={photo.name} className="w-full rounded-lg border border-slate-300 bg-white" />
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-slate-300 p-4 text-center text-[11px] text-slate-500">
+                  Cliquez sur une ligne pour voir sa photo.
+                </div>
+              );
+            })()}
+          </div>
+          <div className="flex-1 min-w-0 overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-100 text-slate-600 font-bold border-b border-slate-200">
@@ -1575,6 +1613,7 @@ export default function ImportPage() {
                 {parsedRows.map((row) => (
                   <tr
                     key={row.index}
+                    onClick={() => setSelectedPhotoId(row.photoId ?? null)}
                     className={
                       row.hasErrors
                         ? "bg-rose-50/70"
@@ -1760,6 +1799,7 @@ export default function ImportPage() {
                 ))}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}
